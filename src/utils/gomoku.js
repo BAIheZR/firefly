@@ -136,7 +136,7 @@ function levelOfWindow(w) {
 }
 
 // 评估「把 player 的棋子下在 (r,c)」这一手：四个方向的棋型等级 + 威胁组数
-export function moveInfo(board, r, c, player, size = BOARD_SIZE) {
+function moveInfo(board, r, c, player, size = BOARD_SIZE) {
   const levels = [0, 0, 0, 0]
   let score = 0
   for (let i = 0; i < DIRS.length; i++) {
@@ -277,9 +277,11 @@ const PROFILES = {
     buildFour: true,
     buildThree: true,
     buildWin: true,
-    seeDoubleThreat: false, // ★ 不做自查，会被「两步组合」打死
+    seeDoubleThreat: true,  // 基准档已会掐最危险的组合点（加强：原来只有 hard 会）
     avoidRisky: false,
-    forcedSearch: false,    // ★ 算不出「冲四逼应 → 再杀」这条链路
+    forcedSearch: false,
+    search: true,           // 基准档已开威胁空间搜索（VCF/VCT 连杀），强度明显高于旧版 normal
+    trap: true,             // 主动设陷阱：静默局面优先下「双活二/分叉」的饵
     readOpponent: true,
     attack: 1,
     defense: 1,
@@ -296,9 +298,10 @@ const PROFILES = {
     avoidRisky: true,       // 落子前先验一层：这一手会不会把机会让给你
     search: true,           // ★ 开威胁空间搜索：主动算 VCF / VCT 连杀（困难档的主要强度来源）
     forcedSearch: true,     // 防守端也做两段杀自查（见 decide 步骤 7b）
+    trap: true,             // 主动设陷阱
     readOpponent: true,
-    attack: 1,
-    defense: 1.1,
+    attack: 1.05,
+    defense: 1.15,
     noise: 0,
   },
 }
@@ -310,7 +313,7 @@ const ORDER = ['easy', 'normal', 'hard']
 
 // 把「用户选的难度」+「对手画像」合成这一局真正使用的档位：
 // 按最近胜率整体升降一档（自适应）、按惯用套路微调落点、被反复双威胁取胜时保留 seeDoubleThreat
-export function resolveProfile(difficulty, profile, opts = {}) {
+function resolveProfile(difficulty, profile, opts = {}) {
   const adaptive = opts.adaptive !== false
   const key = ORDER.includes(difficulty) ? difficulty : 'normal'
   const baseIdx = ORDER.indexOf(key)
@@ -336,15 +339,15 @@ export function resolveProfile(difficulty, profile, opts = {}) {
   return prof
 }
 
-// 反制「惯用套路」：给候选点加一点分，让 AI 主动去挤占你常落的区域 / 封你惯用的方向。
-// 量级刻意压得很小（几十~一百多），只在局面静默、没有真正威胁时才起作用
+// 反制「惯用套路」+ 开局压制：给候选点加一点分，让 AI 主动去挤占你常落的区域 / 封你惯用的方向。
+// 量级刻意压得很小（几十~几百），只在局面静默、没有真正威胁时才起作用
 function habitBonus(habit, board, size, r, c) {
   if (!habit) return 0
   let bonus = 0
 
   // ① 惯用开局点附近：距离越近加分越高（早期候选点少，这个效果在开局最明显）
   const dist = Math.abs(r - habit.r) + Math.abs(c - habit.c)
-  if (dist <= 3) bonus += (4 - dist) * 30
+  if (dist <= 3) bonus += (4 - dist) * 45
 
   // ② 主导方向：这一手若正好压在你惯用连子方向的延长线上，再加一份
   if (habit.dir >= 0) {
@@ -359,9 +362,28 @@ function habitBonus(habit, board, size, r, c) {
         else break
       }
     }
-    bonus += touch * 25
+    bonus += touch * 40
   }
+
+  // ③ 开局压制：盘面还空时优先抢你惯用开局点的「贴身位」，把你的起手空间挤掉
+  let stones = 0
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) if (board[i][j] !== EMPTY) stones++
+    if (stones > 8) break
+  }
+  if (stones <= 8 && dist <= 2) bonus += (3 - dist) * 30
   return bonus
+}
+
+// 主动设陷阱：这一手落下后，在 ≥2 个方向都形成「活二及更强」的潜势 → 分叉饵，
+// 对手一旦没看穿，下一步就能滚成双活三 / 四三。只在静默局面（步骤 7）叠分。
+function forkBonus(m) {
+  const lv = m && m.info && Array.isArray(m.info.levels) ? m.info.levels : null
+  if (!lv) return 0
+  let arms = 0
+  for (const x of lv) if (x <= LV_OPEN_TWO) arms++
+  if (arms < 2) return 0
+  return arms >= 3 ? 900 : 480
 }
 
 // 我落子后，对手是否立刻拿到成杀 / 冲四机会（hard 的廉价自查，先用它过一遍）
@@ -385,7 +407,7 @@ function fivePointsOf(board, size, player) {
 }
 
 // 轮到我走，能否在 depth 手内强制取胜；赢不了返回 null，制胜则返回第一手坐标
-export function findForcedWin(board, size, player, depth = 2, budget = { n: 40 }) {
+function findForcedWin(board, size, player, depth = 2, budget = { n: 40 }) {
   if (depth <= 0 || budget.n <= 0) return null
   budget.n--
   const opp = otherOf(player)
@@ -434,12 +456,12 @@ export function findForcedWin(board, size, player, depth = 2, budget = { n: 40 }
 // 补上「连续威胁」这条链路：VCF 连续冲四取胜、VCT 连续威胁取胜（允许用活三当威胁）。
 // 递归全受「节点预算 + 时间预算」双重限制，超限立即放弃，宁可少算一手也不卡住界面
 const SEARCH_LIMITS = {
-  depth: 6,        // 迭代加深的最大深度（每层 = 一手交换）
-  tWidth: 8,       // 每层最多考察的威胁手数
-  vctWidth: 3,     // 每层最多展开的活三手数（VCT 是主要开销，单独限流）
-  replyWidth: 3,   // VCT 中对手最多考虑的应手数
-  nodes: 220,      // 总节点预算
-  timeMs: 500,     // 总时间预算（毫秒）
+  depth: 8,        // 迭代加深的最大深度（每层 = 一手交换）
+  tWidth: 10,      // 每层最多考察的威胁手数
+  vctWidth: 4,     // 每层最多展开的活三手数（VCT 是主要开销，单独限流）
+  replyWidth: 4,   // VCT 中对手最多考虑的应手数
+  nodes: 420,      // 总节点预算
+  timeMs: 900,     // 总时间预算（毫秒）
   radius: 1,       // 候选搜索半径。取 1 而非 2：威胁点必在邻格，候选量只有半径 2 的约 1/3
 }
 
@@ -631,12 +653,13 @@ function decide(board, prof, size, rng) {
   const atk = pickVaried(attacks, rng, prof.noise)
   if (atk) return [atk.r, atk.c]
 
-  // 7. 静默局面：攻守加权选点（堵对手的好点 = 自己占住它），再叠一份「反制惯用套路」的加成
+  // 7. 静默局面：攻守加权选点（堵对手的好点 = 自己占住它），再叠「设陷阱」与「反制惯用套路」的加成
   const scored = mine.map((m) => ({
     ...m,
     score:
       m.info.score * prof.attack +
       (prof.readOpponent ? scoreAt(theirs, m.r, m.c) * prof.defense : 0) +
+      (prof.trap ? forkBonus(m) : 0) +
       habitBonus(prof.habit, board, size, m.r, m.c),
   }))
   scored.sort((a, b) => b.score - a.score)

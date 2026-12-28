@@ -2603,7 +2603,11 @@ export const CATEGORY_LABELS = {
   other:  { name: '其他', icon: 'fa-solid fa-star' },
 }
 
-// 奖励规则：初始 80 金币，每揭示一条提示扣 10 金币，最低 10；idx = 已揭示的提示数（1~10，第 1 条不扣）
+// 奖励规则（下调版）：初始 60 金币，每揭示一条提示扣 8 金币，最低 10；idx = 已揭示的提示数（1~10，第 1 条不扣）
+export const REWARD_BASE = 60
+export const REWARD_STEP = 8
+export const REWARD_MIN = 10
 export function rewardForHintCount(idx) {
-  return Math.max(10, 80 - (idx - 1) * 10)
+  const n = Math.max(1, Number(idx) || 1)
+  return Math.max(REWARD_MIN, REWARD_BASE - (n - 1) * REWARD_STEP)
 }

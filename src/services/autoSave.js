@@ -12,7 +12,7 @@ const EXIT_ENABLED_KEY = 'auto_save_on_exit'
 // 旧版本遗留的「自动保存总开关」：关闭过的玩家，升级后默认把退出保存也保持关闭
 const LEGACY_ENABLED_KEY = 'auto_save_enabled'
 
-export const AUTO_SAVE_INTERVAL_MS = 30 * 60 * 1000 // 30 分钟
+const AUTO_SAVE_INTERVAL_MS = 30 * 60 * 1000 // 30 分钟
 
 let timer = null
 

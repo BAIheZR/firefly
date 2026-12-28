@@ -40,7 +40,7 @@ export function getAffectionProgress(affection) {
 
 // 好感度上下限（单一数据源）：最低 -999、最高 2000。
 // 所有写入好感度的地方都必须过 clampAffection()，避免负数档 / 越界值散落各处。
-export const AFFECTION_MIN = -999
+const AFFECTION_MIN = -999
 export const AFFECTION_MAX = 2000
 export function clampAffection(v) {
   const n = Number(v)

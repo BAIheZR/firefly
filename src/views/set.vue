@@ -439,6 +439,21 @@
           </div>
         </section>
 
+        <!-- 本地模型 -->
+        <section id="models" ref="sectionRefs" class="content-section">
+          <div class="page-title">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            <span>本地模型（测试）</span>
+          </div>
+          <div class="form-sub" style="margin: 0 0 12px">
+            检测电脑配置并管理三类本地模型：图片标签识别（WD14）、图文匹配（CLIP 系）、故事与聊天生成（GGUF）。在聊天页关闭「使用 API Key」开关后即使用本地模型对话。
+          </div>
+          <button type="button" class="btn-gold" @click="showModelModal = true">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            打开本地模型管理
+          </button>
+        </section>
+
         <!-- 关于 -->
         <section id="about" ref="sectionRefs" class="content-section">
           <div class="page-title">
@@ -448,7 +463,7 @@
 
           <div class="about-card">
             <div class="about-logo">
-              <i class="fa-solid fa-cube"></i>
+              <img :src="appLogo" alt="萤养日记" />
             </div>
             <div class="about-name">萤养日记</div>
             <div class="about-name-en">Firefly Care Diary</div>
@@ -480,6 +495,10 @@
             <p>
               本项目是一个养成类二创游戏，或许有bug和未完善的地方,请及时反馈给开发者
             </p>
+            <button type="button" class="about-replay-btn" @click="replayDiaryIntro">
+              <i class="fa-solid fa-play"></i>
+              重看开场剧情
+            </button>
           </div>
 
         </section>
@@ -506,6 +525,27 @@
                 <span>群号 {{ QQ_GROUP }}</span>
               </div>
               <button class="qr-close" @click="qrVisible = false">关闭</button>
+            </div>
+          </div>
+        </Teleport>
+
+        <!-- 本地模型管理弹窗：Teleport 到 body，避免 section 的堆叠上下文盖住遮罩 -->
+        <Teleport to="body">
+          <div
+            v-if="showModelModal"
+            class="mm-overlay"
+            @click.self="closeModelModal"
+            @wheel.prevent.stop="noop"
+            @touchmove.prevent.stop="noop"
+          >
+            <div class="mm-modal" @wheel.prevent.stop="noop" @touchmove.prevent.stop="noop">
+              <div class="mm-header">
+                <span><i class="fa-solid fa-cloud-arrow-down"></i> 本地模型管理（测试）</span>
+                <button class="mm-close" @click="closeModelModal" title="关闭"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <div class="mm-body" @wheel.stop @touchmove.stop>
+                <ModelDownloadPanel />
+              </div>
             </div>
           </div>
         </Teleport>
@@ -693,11 +733,14 @@ import { useSaveSlotsStore, SAVE_KEYS } from '@/config/saveSlots'
 import QRCode from 'qrcode'
 import { loadAIConfig, saveAIConfig, AI_MODELS } from '@/services/ai'
 import AgreementModal from '@/components/AgreementModal.vue'
+import ModelDownloadPanel from '@/components/ModelDownloadPanel.vue'
 import { AGREEMENT_ACCEPTED_KEY } from '@/config/agreement'
 import { isTouchDevice } from '@/utils/device'
 import { goBackOrHome } from '@/utils/nav'
 import { isExitAutoSaveEnabled, setExitAutoSaveEnabled, getLastAutoSaveAt } from '@/services/autoSave'
 import pkg from '../../package.json'
+import { openDiaryIntro } from '@/utils/diaryIntro'
+import appLogo from '@/images/app-logo.png'
 
 const router = useRouter()
 const goBack = () => goBackOrHome(router)
@@ -708,6 +751,9 @@ const goldStore = useGoldStore()
 const inventoryStore = useInventoryStore()
 const tasksStore = useTasksStore()
 const saveSlotsStore = useSaveSlotsStore()
+
+// 重看开场剧情：只播放剧情，不再发放选项好感（避免反复刷好感）
+const replayDiaryIntro = () => openDiaryIntro(false)
 
 //  反馈社区群 
 const QQ_GROUP = '1104426831'
@@ -757,6 +803,7 @@ const navItems = [
   { key: 'account', label: '账户设置', icon: 'fa-solid fa-user' },
   { key: 'game', label: '游戏设置', icon: 'fa-solid fa-gamepad' },
   { key: 'appearance', label: '外观', icon: 'fa-solid fa-palette' },
+  { key: 'models', label: '本地模型', icon: 'fa-solid fa-cloud-arrow-down' },
   { key: 'about', label: '关于', icon: 'fa-solid fa-circle-info' },
   { key: 'launch', label: '官方游戏', icon: 'fa-solid fa-rocket' },
   { key: 'credits', label: '借物致谢', icon: 'fa-solid fa-cube' }
@@ -1040,6 +1087,10 @@ const importFileInput = ref(null)
 // 头像裁剪逻辑（从 setting.html 移植，Vue 响应式重构）
 const avatarData = ref(localStorage.getItem('avatarData') || '')
 
+// 本地模型管理弹窗状态
+const showModelModal = ref(false)
+const closeModelModal = () => { showModelModal.value = false }
+
 // 裁剪弹窗状态
 const showCropper = ref(false)
 const cropSrc = ref('')
@@ -1164,8 +1215,9 @@ function unlockBodyScroll() {
   document.body.style.overflow = savedBodyOverflow
   document.documentElement.style.overflow = savedHtmlOverflow
 }
-// showCropper 变化时锁滚动
-watch(showCropper, (show) => {
+// 任一弹窗打开时锁滚动（裁剪头像弹窗 / 本地模型管理弹窗）
+const anyModalOpen = computed(() => showCropper.value || showModelModal.value)
+watch(anyModalOpen, (show) => {
   if (show) {
     lockBodyScroll()
     // 在 window 层再加一层非 passive 捕获（兜底，@wheel.prevent 也会拦）
@@ -1178,22 +1230,32 @@ watch(showCropper, (show) => {
   }
 })
 function onWheelCapture(e) {
-  // 只要裁剪弹窗还开着，任何滚轮/触屏滑动都拦住，不让页面任何位置滚动
-  if (!showCropper.value) return
+  if (!anyModalOpen.value) return
   const path = e.composedPath?.() || []
-  const targetIsInsideCropper = path.some((el) => el instanceof HTMLElement && el.closest('.cropper-overlay'))
-  // 如果滚轮没在弹窗内部（例如悬浮在弹窗外黑色遮罩），也不能让页面滚
-  if (!targetIsInsideCropper) {
-    e.preventDefault()
-    e.stopPropagation()
+  if (showCropper.value) {
+    const targetIsInsideCropper = path.some((el) => el instanceof HTMLElement && el.closest('.cropper-overlay'))
+    // 如果滚轮没在弹窗内部（例如悬浮在弹窗外黑色遮罩），也不能让页面滚
+    if (!targetIsInsideCropper) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    // 在弹窗内的滚轮：如果在 crop-container 或图片上，交给 onImageWheel 处理
+    const onImgOrContainer = path.some((el) =>
+      el instanceof HTMLElement && (el.classList.contains('crop-container') || el.classList.contains('crop-image'))
+    )
+    if (!onImgOrContainer) {
+      // 在弹窗头部/底部/说明文字上滑动：拦截，避免带着 page 一起滚
+      e.preventDefault()
+      e.stopPropagation()
+    }
     return
   }
-  // 在弹窗内的滚轮：如果在 crop-container 或图片上，交给 onImageWheel 处理
-  const onImgOrContainer = path.some((el) =>
-    el instanceof HTMLElement && (el.classList.contains('crop-container') || el.classList.contains('crop-image'))
-  )
-  if (!onImgOrContainer) {
-    // 在弹窗头部/底部/说明文字上滑动：拦截，避免带着 page 一起滚
+  // 本地模型弹窗：只允许在 .mm-body、叠加的图片识别配置弹窗 .fic-panel、
+  // 或再叠加的 Java 环境弹窗 .jm-modal 内滚动；遮罩、标题栏、背后页面一律拦截
+  const inScrollable = path.some((el) => el instanceof HTMLElement &&
+    (el.closest('.mm-body') || el.closest('.fic-panel') || el.closest('.jm-modal')))
+  if (!inScrollable) {
     e.preventDefault()
     e.stopPropagation()
   }
@@ -1519,7 +1581,7 @@ const handleNavClick = (item) => {
 }
 
 // 滚动时自动高亮当前导航项
-const sectionKeys = ['account', 'game', 'appearance', 'about', 'launch']
+const sectionKeys = ['account', 'game', 'appearance', 'models', 'about', 'launch']
 
 const handleScroll = () => {
   const scrollY = window.scrollY

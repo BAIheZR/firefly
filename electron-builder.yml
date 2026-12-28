@@ -21,6 +21,11 @@ extraFiles:
   - from: favicon.ico
     to: favicon.ico
 
+# 模型下载 / 电脑配置检测：Java 检测器源码 + 模型清单（放 resources/model-advisor，运行时读 process.resourcesPath/model-advisor）
+extraResources:
+  - from: resources/model-advisor
+    to: model-advisor
+
 asar: true
 compression: maximum
 removePackageScripts: true

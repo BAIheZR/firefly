@@ -4,10 +4,10 @@
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <symbol id="pg-chess" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/><circle cx="7.6" cy="7.6" r="1.6" fill="currentColor" stroke="none"/><circle cx="16.4" cy="16.4" r="1.6" fill="currentColor" stroke="none"/></symbol>
       <symbol id="pg-riddle" viewBox="0 0 24 24"><path d="M20.5 11.3a8.3 8.3 0 0 1-8.3 8.3H8.4L4.5 22v-4A8.3 8.3 0 1 1 20.5 11.3Z"/><path d="M9.9 9.5a2.25 2.25 0 1 1 3.2 2.1c-.7.34-1.1.85-1.1 1.55"/><circle cx="12" cy="15.4" r=".8" fill="currentColor" stroke="none"/></symbol>
-      <symbol id="pg-moon" viewBox="0 0 24 24"><path d="M20.4 14.6A8.6 8.6 0 1 1 9.4 3.6a7 7 0 0 0 11 11Z"/></symbol>
       <symbol id="pg-signal" viewBox="0 0 24 24"><path d="M4 20v-5M9.3 20V9.5M14.7 20V6M20 20V3.5"/></symbol>
       <symbol id="pg-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></symbol>
       <symbol id="pg-music" viewBox="0 0 24 24"><path d="M9.2 17.6V5.4l10.4-1.9v12"/><circle cx="6.6" cy="18" r="2.6"/><circle cx="17" cy="16" r="2.6"/></symbol>
+      <symbol id="pg-spark" viewBox="0 0 24 24"><path d="M11 2.8c.66 2.9 1.9 4.45 4.5 5.6-2.6 1.15-3.84 2.7-4.5 5.6-.66-2.9-1.9-4.45-4.5-5.6 2.6-1.15 3.84-2.7 4.5-5.6Z"/><path d="M18 13.6c.36 1.55 1.02 2.38 2.4 2.98-1.38.6-2.04 1.43-2.4 2.98-.36-1.55-1.02-2.38-2.4-2.98 1.38-.6 2.04-1.43 2.4-2.98Z"/></symbol>
     </svg>
 
     <header class="play-head">
@@ -16,7 +16,7 @@
         <span>返回</span>
       </button>
       <div class="play-title">游乐场</div>
-      <div class="play-sub">六种玩法，随时进来</div>
+      <div class="play-sub">秘密场所</div>
     </header>
 
     <div class="play-grid">
@@ -48,10 +48,10 @@ const router = useRouter()
 
 const games = [
   { key: 'chess', name: '五子棋', desc: '胜 +500 金币 · 消耗行动点', badge: '可玩', icon: 'pg-chess', path: '/chess' },
-  { key: 'guess', name: '猜字谜', desc: '80 金币/题 · 越早猜中越多', badge: '可玩', icon: 'pg-riddle', path: '/guess-word' },
-  { key: 'werewolf', name: '萤火夜话', desc: '狼人杀 · 暂时维护中', badge: '维护中', icon: 'pg-moon', off: true },
+  { key: 'guess', name: '猜字谜', desc: '60 金币起/题 · 90 秒限时', badge: '可玩', icon: 'pg-riddle', path: '/guess-word' },
+  { key: 'spark', name: '萤火火花', desc: '三盏轮盘 · 灯盏与灼度的博弈', badge: '新玩法', icon: 'pg-spark', path: '/firefly-spark' },
   { key: 'mp', name: '联机大厅', desc: '联机功能暂时关闭', badge: '已禁用', icon: 'pg-signal', off: true },
-  { key: 'idle', name: '挂机', desc: '离线也在赚金币', badge: '可玩', icon: 'pg-clock', path: '/idle' },
+  { key: 'idle', name: '挂机', desc: '挂着也可赚金币', badge: '可玩', icon: 'pg-clock', path: '/idle' },
 ]
 
 const enter = (g) => {

@@ -52,7 +52,7 @@ function readAll() {
 }
 
 // 某来源今天还剩多少额度
-export function dailyQuota(key, cap) {
+function dailyQuota(key, cap) {
   const all = readAll()
   const used = Number(all.gained[key]) || 0
   return Math.max(0, cap - used)

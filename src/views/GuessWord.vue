@@ -53,14 +53,16 @@
               </template>
               <template v-else>
                 萤宝会逐条给出提示词，你来猜出正确答案。
-                <br />每揭示一条提示，奖励 10 金币（初始 80，最低 10）。
-                <br />猜中后自动抽下一题，无上限连续玩。
+                <br />每题限时 {{ TIME_LIMIT_S }} 秒，答错 {{ MAX_WRONG_SOLO }} 次本题直接作废、一分不得。
+                <br />初始赏金 {{ REWARD_BASE }} 金币，每多要一条提示扣 {{ REWARD_STEP }}，最低 {{ REWARD_MIN }}。
+                <br />答错会被她记在小本本上——下次她专挑你错过的题考你。
               </template>
             </p>
             <div class="welcome-meta">
               <span v-if="!isMp" class="meta-tag"><i class="fa-solid fa-bolt"></i> 消耗 10 行动点</span>
               <span v-else class="meta-tag"><i class="fa-solid fa-bolt"></i> 不消耗行动点</span>
-              <span class="meta-tag"><i class="fa-solid fa-coins"></i> 初始 80 金币</span>
+              <span class="meta-tag"><i class="fa-solid fa-coins"></i> 初始 {{ REWARD_BASE }} 金币</span>
+              <span v-if="!isMp" class="meta-tag"><i class="fa-solid fa-hourglass-half"></i> 限时 {{ TIME_LIMIT_S }} 秒</span>
               <span class="meta-tag"><i class="fa-solid fa-flag-checkered"></i> 同题竞速</span>
             </div>
             <button
@@ -76,13 +78,24 @@
           </div>
 
           <!-- 进行中：题板 -->
-          <div v-else class="guess-board">
+          <div v-else class="guess-board" :class="{ 'is-shaking': wrongShake }">
             <div class="board-head">
               <span class="category-badge">
                 <i :class="categoryMeta.icon"></i>
                 分类：{{ categoryMeta.name }}{{ currentWord.variant ? `（${currentWord.variant}）` : '' }}
               </span>
-              <span class="round-badge">第 {{ revealedCount }} / 10 提示 · 第 {{ roundNo }} 题</span>
+              <span class="round-badge" :class="{ 'is-danger': revealedCount >= 7 }">第 {{ revealedCount }} / 10 提示 · 第 {{ roundNo }} 题</span>
+            </div>
+
+            <!-- 单人限时：萤宝的耐心条（90 秒倒计时） -->
+            <div v-if="!isMp" class="guess-timer" :class="{ 'is-urgent': timeLeft <= 20 }">
+              <div class="timer-head">
+                <span class="timer-label"><i class="fa-solid fa-hourglass-half"></i> 萤宝的耐心</span>
+                <span class="timer-num">{{ timeLeftText }}</span>
+              </div>
+              <div class="timer-track">
+                <div class="timer-fill" :style="{ width: timePercent + '%' }"></div>
+              </div>
             </div>
 
             <!-- 已揭示的提示词 -->
@@ -95,6 +108,7 @@
               >
                 <div class="hint-no">{{ i + 1 }}</div>
                 <div class="hint-text">{{ h }}</div>
+                <span v-if="i >= 1" class="hint-tax">赏金 −{{ i * REWARD_STEP }}</span>
               </div>
             </div>
 
@@ -106,19 +120,19 @@
                 class="guess-input"
                 :placeholder="isWatcher ? '观战中，不能答题' : '输入你的答案，按 Enter 提交'"
                 @keydown.enter="submitAnswer"
-                :disabled="submitting || roundOver || isWatcher"
+                :disabled="submitting || roundOver || isWatcher || awardLocked"
               />
               <button
                 class="btn-primary"
                 @click="submitAnswer"
-                :disabled="submitting || roundOver || !answer.trim() || isWatcher"
+                :disabled="submitting || roundOver || !answer.trim() || isWatcher || awardLocked"
               >
                 <i class="fa-solid fa-paper-plane"></i> 提交
               </button>
               <button
                 class="btn-secondary"
                 @click="askHint"
-                :disabled="roundOver || revealedCount >= 10 || isWatcher"
+                :disabled="roundOver || revealedCount >= 10 || isWatcher || awardLocked"
               >
                 <i class="fa-solid fa-lightbulb"></i> 再要一条提示
               </button>
@@ -127,9 +141,28 @@
               </button>
             </div>
 
-            <div class="reward-hint">
+            <!-- 单人：本题剩余答错机会 -->
+            <div v-if="!isMp" class="wrong-attempts" :class="{ 'is-last': wrongLeft <= 1 }">
+              <span class="wa-label">本题剩余机会</span>
+              <span
+                v-for="n in MAX_WRONG_SOLO"
+                :key="n"
+                class="wa-dot"
+                :class="{ 'is-used': n <= wrongAttempts }"
+              >
+                <i :class="n <= wrongAttempts ? 'fa-solid fa-xmark' : 'fa-solid fa-heart'"></i>
+              </span>
+              <span v-if="wrongLeft <= 1" class="wa-warn">再错就作废啦</span>
+            </div>
+
+            <div class="reward-hint" :class="{ 'is-low': currentReward <= 20 }">
               <i class="fa-solid fa-coins"></i>
-              当前答中可得 <b>{{ currentReward }}</b> 金币（每多一条提示扣 10）
+              <template v-if="!isMp">
+                当前答中可得 <b>{{ currentReward }}</b> 金币（每多一条提示赏金 −{{ REWARD_STEP }}）
+              </template>
+              <template v-else>
+                当前答中可得 <b>{{ currentReward }}</b> 金币（每多一条提示扣 {{ REWARD_STEP }}）
+              </template>
             </div>
 
             <!-- 联机竞速：本题已被抢答 / 尚未分出的状态 -->
@@ -164,7 +197,7 @@
           <div class="info-item"><i class="fa-solid fa-wallet"></i>金币：<b>{{ goldStore.currentGold }}</b></div>
           <div class="info-item" v-if="!isMp"><i class="fa-solid fa-bolt"></i>行动点：<b>{{ actionPointDisplay }}</b></div>
           <div class="info-item" v-if="!isMp"><i class="fa-solid fa-heart"></i>好感度：<b>{{ inventoryStore.affection }}</b></div>
-          <div class="info-item tip">{{ isMp ? '同题竞速：先答对的人拿钱，答错不扣' : '越早猜中奖励越多，加油宝宝' }}</div>
+          <div class="info-item tip">{{ isMp ? '同题竞速：先答对的人拿钱，答错不扣' : `限时 ${TIME_LIMIT_S} 秒 · 答错 ${MAX_WRONG_SOLO} 次本题作废 · 每多一条提示赏金 −${REWARD_STEP}` }}</div>
         </div>
 
         <!-- 历史记录：玩家提交过的每一次答案（对错都记） -->
@@ -263,14 +296,13 @@ import { takeDailyQuota, DAILY_CAPS } from '@/utils/affectionDaily'
 import { useInventoryStore, changeAffection, getBaseActionCap } from '@/config/inventory'
 import { useMultiplayerStore } from '@/config/multiplayer'
 import { useUserStore } from '@/config/user'
-import { WORD_BANK, CATEGORY_LABELS, rewardForHintCount } from '@/config/guessWord'
+import { WORD_BANK, CATEGORY_LABELS, rewardForHintCount, REWARD_BASE, REWARD_STEP, REWARD_MIN } from '@/config/guessWord'
 import { getGuessGreeting } from '@/config/greetings'
 
+// 腹黑表情：dy.jpeg = 得意、hx.jpeg = 坏笑；hello.png 用于打招呼
 import helloImg from '@/images/game/chess/hello.png'
-import goodImg from '@/images/game/chess/good.png'
-import youVotorImg from '@/images/game/chess/you_votor.png'
-import votorImg from '@/images/game/chess/votor.png'
-import waitImg from '@/images/game/chess/wait.png'
+import dyImg from '@/images/game/chess/dy.jpeg'
+import hxImg from '@/images/game/chess/hx.jpeg'
 
 const route = useRoute()
 const router = useRouter()
@@ -299,6 +331,11 @@ const actionPointDisplay = computed(() => {
   return `${cur} / ${cap}`
 })
 
+//  单人负面规则参数（仅单人生效，联机竞速保持原样：同步给它俩会破坏两边一致）
+const MAX_WRONG_SOLO = 3        // 每题最多答错 3 次，用完本题作废、无奖励
+const TIME_LIMIT_S = 90         // 每题限时 1 分 30 秒
+const PENALTY_KEY = 'guess_word_penalty_v1' // 「答错/放弃过的题」小本本（刁难抽题用）
+
 //  游戏状态 
 // state: 'idle' | 'playing'
 const state = ref('idle')
@@ -311,6 +348,12 @@ const submitting = ref(false)
 const awardLocked = ref(false)
 const roundNo = ref(0)
 const inputRef = ref(null)
+// 单人限时 / 限错次数状态
+const wrongAttempts = ref(0)
+const wrongShake = ref(false)
+const timeLeft = ref(TIME_LIMIT_S)
+let timerId = null
+let shakeTimer = null
 // 歧义选择：输入通用名命中多个答案时弹出选择框
 const pickVisible = ref(false)
 const pickTyped = ref('')
@@ -347,18 +390,26 @@ function setBubble(text, img, persist = false) {
   if (!persist) {
     bubbleTimer = setTimeout(() => {
       if (state.value === 'playing') {
-        bubbleText.value = '宝宝慢慢想，我在这里陪你哦'
-        speechImg.value = goodImg
+        bubbleText.value = '想好了吗宝宝？时间可不等人哦'
+        speechImg.value = hxImg
       } else if (state.value === 'idle') {
         bubbleText.value = getGuessGreeting('hello')
         speechImg.value = helloImg
       }
-    }, 6000)
+    }, 5000)
   }
 }
 
 const revealedCount = computed(() => revealedHints.value.length)
 const currentReward = computed(() => rewardForHintCount(revealedCount.value))
+const wrongLeft = computed(() => Math.max(0, MAX_WRONG_SOLO - wrongAttempts.value))
+const timePercent = computed(() => Math.max(0, Math.min(100, (timeLeft.value / TIME_LIMIT_S) * 100)))
+const timeLeftText = computed(() => {
+  const s = Math.max(0, timeLeft.value)
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${m}:${String(r).padStart(2, '0')}`
+})
 const categoryMeta = computed(() => {
   if (!currentWord.value) return { name: '', icon: '' }
   return CATEGORY_LABELS[currentWord.value.category] || { name: '未知', icon: 'fa-solid fa-question' }
@@ -440,7 +491,7 @@ function startNewGame() {
   roundNo.value = 0
   ElMessage.success('挑战开始，消耗 10 行动点')
   drawLocalQuestion()
-  setBubble(getGuessGreeting('start'), goodImg)
+  setBubble(getGuessGreeting('start'), hxImg)
 }
 
 // 房主抽题并广播给对手
@@ -450,9 +501,66 @@ function drawQuestion() {
   mp.sendGame({ kind: 'gw:question', wordIndex: idx, roundNo: roundNo.value, hintCount: 1 })
 }
 
+// 单人「小本本」：记录玩家答错/放弃过的题（答案 → { wrong, giveup }），下次优先拿来刁难
+function readPenaltyMap() {
+  try {
+    const raw = localStorage.getItem(PENALTY_KEY)
+    const map = raw ? JSON.parse(raw) : {}
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {}
+  } catch (_) {
+    return {}
+  }
+}
+function writePenaltyMap(map) {
+  try { localStorage.setItem(PENALTY_KEY, JSON.stringify(map)) } catch (_) { /* ignore */ }
+}
+function bumpPenalty(answer, field) {
+  if (!answer) return
+  const map = readPenaltyMap()
+  const cur = map[answer] && typeof map[answer] === 'object' ? map[answer] : { wrong: 0, giveup: 0 }
+  cur[field] = (cur[field] || 0) + 1
+  cur.ts = Date.now()
+  map[answer] = cur
+  writePenaltyMap(map)
+}
+function clearPenalty(answer) {
+  if (!answer) return
+  const map = readPenaltyMap()
+  if (!map[answer]) return
+  delete map[answer]
+  writePenaltyMap(map)
+}
+
+// 单人抽题：70% 概率翻旧账（专挑你答错/放弃过的题），否则随机且不连续重复
+function pickLocalIndex() {
+  const map = readPenaltyMap()
+  const weighted = []
+  WORD_BANK.forEach((w, i) => {
+    if (i === currentIndex.value) return
+    const p = map[w.answer]
+    if (!p) return
+    const weight = (Number(p.wrong) || 0) * 2 + (Number(p.giveup) || 0) * 3
+    if (weight > 0) weighted.push({ i, weight })
+  })
+  if (weighted.length && Math.random() < 0.7) {
+    const total = weighted.reduce((s, x) => s + x.weight, 0)
+    let roll = Math.random() * total
+    for (const x of weighted) {
+      roll -= x.weight
+      if (roll <= 0) return x.i
+    }
+    return weighted[0].i
+  }
+  let idx = Math.floor(Math.random() * WORD_BANK.length)
+  if (WORD_BANK.length > 1 && idx === currentIndex.value) {
+    idx = (idx + 1 + Math.floor(Math.random() * (WORD_BANK.length - 1))) % WORD_BANK.length
+  }
+  return idx
+}
+
 // 单人抽题
 function drawLocalQuestion() {
-  const idx = Math.floor(Math.random() * WORD_BANK.length)
+  const idx = pickLocalIndex()
   applyQuestion(idx, roundNo.value + 1, 1)
 }
 
@@ -466,9 +574,63 @@ function applyQuestion(idx, no, hintCount) {
   roundNo.value = no
   answer.value = ''
   roundWinner.value = ''
+  pickVisible.value = false
+  pickCandidates.value = []
+  wrongAttempts.value = 0
+  wrongShake.value = false
   applyHintCount(hintCount || 1)
   state.value = 'playing'
+  // 限时只作用于单人；联机竞速不设计时器，避免两边节奏不同步
+  if (isMp.value) stopTimer()
+  else startTimer()
   nextTick(() => inputRef.value?.focus())
+}
+
+//  单人限时（90 秒）与超时/错满作废 
+function stopTimer() {
+  if (timerId) { clearInterval(timerId); timerId = null }
+}
+function startTimer() {
+  stopTimer()
+  timeLeft.value = TIME_LIMIT_S
+  timerId = setInterval(() => {
+    if (isMp.value || state.value !== 'playing') return
+    if (awardLocked.value) return
+    timeLeft.value -= 1
+    if (timeLeft.value <= 0) {
+      timeLeft.value = 0
+      stopTimer()
+      failCurrent('timeout')
+    }
+  }, 1000)
+}
+
+// 本题作废（超时 / 答错次数用尽）：公布答案、无奖励，1.6s 后自动下一题
+function failCurrent(reason) {
+  if (isMp.value || awardLocked.value) return
+  awardLocked.value = true
+  stopTimer()
+  const ans = currentWord.value?.answer || ''
+  history.value.unshift({
+    type: 'giveup',
+    submitAnswer: reason === 'timeout' ? '（超时）' : '（答错次数用尽）',
+    correctAnswer: ans,
+    category: currentWord.value?.category || '',
+    variant: currentWord.value?.variant || '',
+    hintCount: revealedCount.value,
+    reward: 0,
+    roundNo: roundNo.value,
+  })
+  if (ans) bumpPenalty(ans, 'giveup')
+  pickVisible.value = false
+  pickCandidates.value = []
+  answer.value = ''
+  submitting.value = false
+  setBubble(getGuessGreeting(reason === 'timeout' ? 'timeout' : 'burn', { answer: ans }), hxImg)
+  ElMessage.warning(`正确答案是「${ans}」`)
+  setTimeout(() => {
+    if (state.value === 'playing' && !isMp.value) drawLocalQuestion()
+  }, 1600)
 }
 
 function askHint() {
@@ -483,7 +645,7 @@ function askHint() {
   if (isMp.value) {
     mp.sendGame({ kind: 'gw:hint', count: next })
   } else {
-    setBubble(`${getGuessGreeting('hint')}「${currentWord.value.hints[next - 1]}」`, goodImg)
+    setBubble(`${getGuessGreeting('hint')}「${currentWord.value.hints[next - 1]}」`, hxImg)
   }
 }
 
@@ -494,6 +656,10 @@ const normalizeStr = (s) => String(s || '').replace(/[\s·•\-_=+]/g, '').toLow
 function markCorrect(submitAns) {
   if (awardLocked.value) return // 已结算过，连点直接忽略，防止重复加金币
   awardLocked.value = true
+  if (!isMp.value) {
+    stopTimer()
+    clearPenalty(currentWord.value?.answer) // 猜中过的题从小本本里划掉
+  }
   const reward = currentReward.value
   goldStore.addGold(reward, 'guess_word')
   // 答对顺带涨好感（受每日上限约束，超出就一点不给）。
@@ -512,7 +678,7 @@ function markCorrect(submitAns) {
   })
   submitting.value = false
   const early = revealedCount.value <= 5
-  setBubble(early ? getGuessGreeting('correct') : getGuessGreeting('win_late'), youVotorImg)
+  setBubble(early ? getGuessGreeting('correct') : getGuessGreeting('win_late'), dyImg)
 
   if (isMp.value) {
     roundWinner.value = 'self'
@@ -527,7 +693,7 @@ function markCorrect(submitAns) {
   setTimeout(() => {
     drawLocalQuestion()
     awardLocked.value = false // 下一题已抽出，才允许再次答题
-    setBubble('宝宝真棒，下一题来啦，加油', goodImg)
+    setBubble('哼，算你厉害，下一题可没这么好猜了', hxImg)
   }, 1200)
 }
 
@@ -543,8 +709,28 @@ function markWrong(submitAns) {
     reward: 0,
     roundNo: roundNo.value,
   })
-  setBubble(getGuessGreeting('wrong'), waitImg)
-  ElMessage.error('不对哦，再试试')
+  if (!isMp.value) {
+    // 单人：记进小本本 + 消耗一次机会 + 题板抖动
+    if (currentWord.value?.answer) bumpPenalty(currentWord.value.answer, 'wrong')
+    wrongAttempts.value = Math.min(MAX_WRONG_SOLO, wrongAttempts.value + 1)
+    if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null }
+    wrongShake.value = false
+    nextTick(() => { wrongShake.value = true })
+    shakeTimer = setTimeout(() => { wrongShake.value = false }, 420)
+    const left = wrongLeft.value
+    if (left <= 0) {
+      answer.value = ''
+      submitting.value = false
+      setBubble(getGuessGreeting('wrong'), hxImg)
+      failCurrent('burn')
+      return
+    }
+    setBubble(getGuessGreeting('wrong'), hxImg)
+    ElMessage.error(`不对哦，再试试（本题还剩 ${left} 次机会）`)
+  } else {
+    setBubble(getGuessGreeting('wrong'), hxImg)
+    ElMessage.error('不对哦，再试试')
+  }
   answer.value = ''
   submitting.value = false
   setTimeout(() => inputRef.value?.focus(), 50)
@@ -610,6 +796,7 @@ function cancelPick() {
 
 async function confirmGiveup() {
   if (state.value !== 'playing' || roundOver.value) return
+  const askRound = roundNo.value
   try {
     await ElMessageBox.confirm('真的要放弃本题吗？正确答案会公布，但不会获得奖励。', '放弃本题', {
       confirmButtonText: '放弃',
@@ -619,6 +806,8 @@ async function confirmGiveup() {
   } catch (_) {
     return
   }
+  // 弹框期间可能已超时/换题/本题已作废：这时的「确定」不能再作用到下一题上
+  if (state.value !== 'playing' || roundOver.value || roundNo.value !== askRound || awardLocked.value) return
   giveupLocal()
   if (isMp.value) {
     mp.sendGame({ kind: 'gw:giveup', name: userStore.currentUser })
@@ -626,7 +815,7 @@ async function confirmGiveup() {
   } else {
     setTimeout(() => {
       drawLocalQuestion()
-      setBubble('宝宝别气馁，下一题来啦', goodImg)
+      setBubble('这就放弃啦？下一题可别再让我看笑话了', hxImg)
     }, 1500)
   }
 }
@@ -647,8 +836,12 @@ function giveupLocal() {
   })
   if (isMp.value) {
     roundWinner.value = roundWinner.value || 'other'
+  } else {
+    stopTimer()
+    bumpPenalty(ans, 'giveup') // 放弃过的题记进小本本，下次优先刁难
+    awardLocked.value = true   // 放弃后到下一题抽出来之前，禁止再提交答案
   }
-  setBubble(getGuessGreeting('giveup', { answer: ans }), votorImg)
+  setBubble(getGuessGreeting('giveup', { answer: ans }), hxImg)
   ElMessage.warning(`正确答案是「${ans}」`)
   if (!isMp.value) {
     state.value = 'playing'
@@ -769,6 +962,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null }
   if (hostNextTimer) { clearTimeout(hostNextTimer); hostNextTimer = null }
+  if (timerId) { clearInterval(timerId); timerId = null }
+  if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null }
   if (offGame) { offGame(); offGame = null }
   // 离开对局页 = 离开这一桌
   if (isMp.value) mp.leaveSession()

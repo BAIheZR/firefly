@@ -8,11 +8,11 @@ export const CONTEXT_WINDOW = 20
 // 当前会话消息达到该条数时，触发一次记忆整理：窗口外旧消息提取记忆卡
 export const SUMMARY_TRIGGER = 24
 // 注入上下文的近期事件卡条数；超出后最老的事件压缩进往事纪要
-export const EVENT_INJECT_LIMIT = 30
+const EVENT_INJECT_LIMIT = 30
 // 记忆卡标签
-export const FACT_TAGS = ['profile', 'preference', 'promise', 'event', 'other']
+const FACT_TAGS = ['profile', 'preference', 'promise', 'event', 'other']
 // 注入时全量携带的标签（稳定事实，数量少）
-export const ALWAYS_INJECT_TAGS = ['profile', 'preference', 'promise']
+const ALWAYS_INJECT_TAGS = ['profile', 'preference', 'promise']
 // 当前会话：消息原文永久保留不再裁剪，summarizedCount 之前的消息已沉淀为长期记忆卡
 export function loadCurrentChat() {
   try {

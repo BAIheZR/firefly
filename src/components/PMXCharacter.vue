@@ -57,7 +57,7 @@ const props = defineProps({
   // 是否播放模型动作（设置页可关闭，关闭后保持默认站姿）
   motion: { type: Boolean, default: true },
 })
-const emit = defineEmits(['transform-change', 'error'])
+const emit = defineEmits(['transform-change', 'error', 'ready', 'progress'])
 
 const containerRef = ref(null)
 const loading = ref(true)
@@ -498,9 +498,11 @@ watch(
   }
 )
 
-// 修复 TGA 贴图：浏览器原生不支持 tga 解码，用 TGALoader 重新加载替换
+// 修复 TGA 贴图：浏览器原生不支持 tga 解码，用 TGALoader 重新加载替换。
+// 返回 Promise：所有 TGA 贴图加载结束（成功/失败）后 resolve，启动加载门要等它（模型资源加载完整）
 const fixTgaTextures = (mesh) => {
   const tgaLoader = new TGALoader()
+  const pending = []
 
   mesh.traverse((child) => {
     if (!child.isMesh) return
@@ -515,18 +517,37 @@ const fixTgaTextures = (mesh) => {
         // 取贴图 URL（MMDLoader 已经拼好 basePath 并做过中文编码）
         const url = tex.image?.src || tex.url || tex.source?.data?.src || ''
         if (!url || !/\.tga(\?|$)/i.test(url)) return
-        try {
-          const loaded = tgaLoader.load(url)
-          loaded.colorSpace = THREE.SRGBColorSpace
-          m[prop] = loaded
-          m.needsUpdate = true
-          console.log('TGA 贴图已修复:', url)
-        } catch (e) {
-          console.warn('TGA 贴图修复失败:', url, e)
-        }
+        pending.push(new Promise((resolve) => {
+          let done = false
+          const finish = () => {
+            if (done) return
+            done = true
+            resolve()
+          }
+          try {
+            const loaded = tgaLoader.load(
+              url,
+              () => {
+                finish()
+              },
+              undefined,
+              (e) => {
+                console.warn('TGA 贴图修复失败:', url, e)
+                finish()
+              }
+            )
+            loaded.colorSpace = THREE.SRGBColorSpace
+            m[prop] = loaded
+            m.needsUpdate = true
+          } catch (e) {
+            console.warn('TGA 贴图修复失败:', url, e)
+            finish()
+          }
+        }))
       })
     })
   })
+  return Promise.all(pending)
 }
 
 // 脚下接地阴影：透明背景下角色容易「飘」，用一张径向渐变贴图的平面模拟接触阴影，
@@ -627,28 +648,77 @@ const updateMotion = (dt) => {
   }
 }
 
-// 临时动作测试：随机挑 dz 动作库中的一个 VMD，播到 1.5s 后定住姿势
+// 随机挑 dz 动作库中的一个 VMD，加载后直接把姿势「摆好」并定住（不等实时播放完再定格）。
+// 返回 Promise：动作加载成功 / 失败 / 超时都会 resolve（启动加载门要等它，但不能被它卡死）。
+const MOTION_LOAD_TIMEOUT_MS = 8000
 const playRandomMotion = (mesh, manager) => {
   const path = DZ_MOTION_PATHS[Math.floor(Math.random() * DZ_MOTION_PATHS.length)]
-  console.log('[PMX] 随机动作:', path)
   stopMotion()
-  // 单独建 loader：主 loader 设了 basePath，会把绝对路径再拼一次
-  const animLoader = new MMDLoader(manager)
-  animLoader.loadAnimation(
-    toRuntimeUrl(path),
-    mesh,
-    (clip) => {
-      if (currentModel.value !== mesh) return // 模型已换掉，丢弃这次结果
-      if (!props.motion) return // 加载期间已关闭动作
-      motionMixer = new THREE.AnimationMixer(mesh)
-      motionAction = motionMixer.clipAction(clip)
-      motionAction.setLoop(THREE.LoopOnce, 1)
-      motionAction.clampWhenFinished = true
-      motionAction.play()
-    },
-    undefined,
-    (err) => console.warn('[PMX] 动作加载失败:', path, err)
-  )
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeout)
+      resolve()
+    }
+    // 兜底：动作文件迟迟不回来（网络/磁盘问题）也不能把「就绪」永远挂住
+    const timeout = setTimeout(() => {
+      console.warn('[PMX] 动作加载超时，跳过姿势定格:', path)
+      finish()
+    }, MOTION_LOAD_TIMEOUT_MS)
+    // 单独建 loader：主 loader 设了 basePath，会把绝对路径再拼一次
+    const animLoader = new MMDLoader(manager)
+    animLoader.loadAnimation(
+      toRuntimeUrl(path),
+      mesh,
+      (clip) => {
+        if (currentModel.value !== mesh) return finish() // 模型已换掉，丢弃这次结果
+        if (!props.motion) return finish() // 加载期间已关闭动作
+        motionMixer = new THREE.AnimationMixer(mesh)
+        motionAction = motionMixer.clipAction(clip)
+        motionAction.setLoop(THREE.LoopOnce, 1)
+        motionAction.clampWhenFinished = true
+        motionAction.play()
+        // 直接步进到定格时间点并停住：页面露出来时看到的就已经是摆好的姿势
+        const freezeAt = Math.min(MOTION_FREEZE_AT, Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration : MOTION_FREEZE_AT)
+        motionAction.time = freezeAt
+        motionAction.paused = true
+        motionMixer.update(0)
+        motionFrozen = true
+        finish()
+      },
+      undefined,
+      (err) => {
+        console.warn('[PMX] 动作加载失败:', path, err)
+        finish()
+      }
+    )
+  })
+}
+
+//  就绪判定（启动加载门用） 
+// 以前的 ready 在网格刚挂进场景时就发了 —— 那时贴图还在补（TGA 异步重载）、动作还没拉回来、
+// 姿势也还没摆好，首页露出来后会先看到一次「站姿突变」。改成：网格 + 贴图 + 动作（摆好定格）
+// + 首帧绘制 全部完成才 emit('ready')。
+let readyEmitted = false
+let readyFallbackTimer = null
+const READY_FALLBACK_MS = 9000 // 兜底：异步环节再慢也不能把「就绪」无限挂住
+// 等 n 个渲染帧（animate 循环每帧末尾才绘制，rAF 之后即「已画到画布上一帧」）
+const afterRenderedFrames = (n, cb) => {
+  if (n <= 0) { cb(); return }
+  requestAnimationFrame(() => afterRenderedFrames(n - 1, cb))
+}
+const markModelReady = (mesh) => {
+  if (readyEmitted) return
+  readyEmitted = true
+  if (readyFallbackTimer) {
+    clearTimeout(readyFallbackTimer)
+    readyFallbackTimer = null
+  }
+  loading.value = false
+  // 通知外层：模型已挂进场景且姿势已摆好（启动加载门靠它放行首页；Home 用 @ready 接收）
+  emit('ready', mesh)
 }
 
 const loadPMXModel = () => {
@@ -662,6 +732,12 @@ const loadPMXModel = () => {
   }
   loading.value = true
   loadingText.value = '加载模型中...'
+  // 每次（重新）加载都重置就绪状态；上一次残留的兜底定时器也要清掉
+  readyEmitted = false
+  if (readyFallbackTimer) {
+    clearTimeout(readyFallbackTimer)
+    readyFallbackTimer = null
+  }
 
   const manager = new THREE.LoadingManager()
   manager.onError = (url) => console.warn('纹理加载失败:', url)
@@ -688,8 +764,8 @@ const loadPMXModel = () => {
       scene.value.add(modelPivot)
       currentModel.value = mesh
 
-      // 修复 TGA 贴图：浏览器原生不支持 tga，用 TGALoader 重载替换
-      fixTgaTextures(mesh)
+      // 修复 TGA 贴图：浏览器原生不支持 tga，用 TGALoader 重载替换（await 其完成再判定就绪）
+      const tgaPromise = fixTgaTextures(mesh)
 
       // 材质优化（精简：只保留必要项）
       const maxAnisotropy = renderer.value.capabilities.getMaxAnisotropy()
@@ -738,20 +814,36 @@ const loadPMXModel = () => {
       // 应用用户保存的大小/位置/朝向调整（作用于 pivot）
       loadSavedTransform()
 
-      // 临时动作测试：随机播放 dz 里的一个 VMD
+      // 临时动作测试：随机播放 dz 里的一个 VMD（加载后直接把姿势摆好并定住）
       captureRestPose(mesh)
-      if (props.motion) playRandomMotion(mesh, manager)
+      const motionPromise = props.motion ? playRandomMotion(mesh, manager) : Promise.resolve()
 
-      loading.value = false
+      // 「真正就绪」：贴图 + 动作全部到位（姿势已摆好定格），再等两帧让摆好的姿势真正画到画布上
+      loadingText.value = '正在摆好姿势...'
+      readyFallbackTimer = setTimeout(() => {
+        if (currentModel.value === mesh) markModelReady(mesh)
+      }, READY_FALLBACK_MS)
+      Promise.all([tgaPromise, motionPromise]).then(() => {
+        if (currentModel.value !== mesh) return
+        afterRenderedFrames(2, () => {
+          if (currentModel.value === mesh) markModelReady(mesh)
+        })
+      })
     },
     (xhr) => {
       if (xhr.lengthComputable) {
-        loadingText.value = `加载中... ${(xhr.loaded / xhr.total * 100).toFixed(0)}%`
+        const pct = (xhr.loaded / xhr.total * 100).toFixed(0)
+        loadingText.value = `加载中... ${pct}%`
+        emit('progress', Number(pct))
       }
     },
     (error) => {
       console.error('PMX模型加载失败:', error)
       loadingText.value = '模型加载失败'
+      if (readyFallbackTimer) {
+        clearTimeout(readyFallbackTimer)
+        readyFallbackTimer = null
+      }
       // ★ 同样要通知外层回退到 2D 立绘。以前这里只改了一句文案，
       //   于是首页就一直卡在「模型加载失败」，不会走到立绘兜底（2026-10-06 补）
       emit('error', error)
@@ -816,10 +908,9 @@ const findBones = (model) => {
       })
     }
   })
-
-  console.log(`[PMX] ${props.model} 眼球相关骨骼:`, eyeBoneNames, '左眼:', leftEyeBone.value?.name, '右眼:', rightEyeBone.value?.name, '头:', headBone.value?.name, '上半身:', bones.upperBody?.name, '胸:', bones.chest?.name, '腹:', bones.abdomen?.name)
 }
 
+// 投喂用：嘴型 morph 顶点中心的缓存（模型重新加载时重置）
 const findMorphMesh = (model) => {
   morphMesh = null
   model.traverse((child) => {
@@ -904,7 +995,6 @@ const setupHairSpring = (model) => {
     })
   })
   if (!found.length) {
-    console.log('[PMX] 当前模型无发饰链骨骼，发饰弹簧物理跳过')
     hairSpring.hasClothing = false
     return
   }
@@ -971,13 +1061,9 @@ const setupHairSpring = (model) => {
   all.filter((f) => !boneSet.has(f.bone.parent)).forEach((f, i) => {
     buildChain(f.bone, 0, Math.random() * Math.PI * 2 + i * 0.3)
   })
-  const total = hairSpring.chains.reduce((s, c) => s + c.length, 0)
-  // 服装链标记 + 分类计数日志（便于核对肩带/铃铛/裙摆骨骼是否全部识别）
+  // 服装链标记
   hairSpring.hasClothing = all.some((f) => HAIR_SPRING_PROFILES[f.kind].posSens)
   clothShift.init = false // 新模型加载，位移基准重置
-  const kindCounts = {}
-  all.forEach((f) => { kindCounts[f.kind] = (kindCounts[f.kind] || 0) + 1 })
-  console.log(`[PMX] 弹簧物理已启用：${hairSpring.chains.length} 条链 / ${total} 根骨骼`, JSON.stringify(kindCounts))
 }
 
 const updateHairSpring = (dt) => {
@@ -1385,6 +1471,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('wheel', onWheelAdjust)
   window.removeEventListener('contextmenu', onContextMenuAdjust)
   if (bootTimer) { clearTimeout(bootTimer); bootTimer = null }
+  if (readyFallbackTimer) { clearTimeout(readyFallbackTimer); readyFallbackTimer = null }
   if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
   if (lightTimer) { clearInterval(lightTimer); lightTimer = null }
   if (blinkTimer) clearTimeout(blinkTimer)
@@ -1426,6 +1513,95 @@ const getHeadScreenPos = () => {
   const w = containerRef.value.clientWidth
   const h = containerRef.value.clientHeight
   return { x: (pos.x * 0.5 + 0.5) * w, y: (-pos.y * 0.5 + 0.5) * h }
+}
+
+// ===== 投喂交互：模型屏幕范围 + 头部可投喂范围 =====
+// ★ MMD 模型是 SkinnedMesh：geometry 顶点 / Box3 都是「绑定姿势」，直接拿它们投影
+//   会把投喂范围撑满整屏。这里用骨骼蒙皮后的顶点算屏幕坐标，取 2%~98% 分位数贴合实际轮廓。
+const containerOffset = () => {
+  const r = containerRef.value?.getBoundingClientRect()
+  return r ? { left: r.left, top: r.top } : { left: 0, top: 0 }
+}
+
+// 取顶点经过骨骼蒙皮后的世界坐标（boneTransform 输出的是 mesh 局部坐标）
+const skinnedWorldPos = (mesh, index) => {
+  const attr = mesh.geometry?.attributes?.position
+  if (!attr || index >= attr.count) return null
+  const v = new THREE.Vector3().fromBufferAttribute(attr, index)
+  if (mesh.isSkinnedMesh) mesh.boneTransform(index, v)
+  return v.applyMatrix4(mesh.matrixWorld)
+}
+
+const projectWorldToScreen = (world) => {
+  const container = containerRef.value
+  if (!container || !camera.value) return null
+  const w = container.clientWidth
+  const h = container.clientHeight
+  if (!w || !h) return null
+  const p = world.clone().project(camera.value)
+  const off = containerOffset()
+  return { x: off.left + (p.x * 0.5 + 0.5) * w, y: off.top + (-p.y * 0.5 + 0.5) * h }
+}
+
+// 返回 { bounds: {left,top,right,bottom,width,height}, head: {x,y,r} }（均为视口像素坐标）
+const getFeedLayout = () => {
+  const container = containerRef.value
+  const model = currentModel.value
+  if (!container || !camera.value || !model) return null
+  const w = container.clientWidth
+  const h = container.clientHeight
+  if (!w || !h) return null
+  const off = containerOffset()
+
+  const xs = [], ys = []
+  const collect = (p) => {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return
+    xs.push(p.x)
+    ys.push(p.y)
+  }
+  try {
+    model.updateWorldMatrix?.(true, true)
+    model.traverseVisible((child) => {
+      if (!child.isMesh) return
+      const attr = child.geometry?.attributes?.position
+      if (!attr || !attr.count) return
+      // 每个 mesh 最多采样 500 个顶点，足够贴合轮廓又不会每次拖拽卡住
+      const step = Math.max(1, Math.floor(attr.count / 500))
+      for (let i = 0; i < attr.count; i += step) {
+        const world = skinnedWorldPos(child, i)
+        if (world) collect(projectWorldToScreen(world))
+      }
+    })
+  } catch (e) { /* 采样失败时退回兜底范围 */ }
+
+  let left, right, top, bottom
+  if (xs.length > 20) {
+    // 2% 分位数：丢掉极少数飞出去的顶点（长飘带 / 裙摆 / 装饰），避免落点框比人物大一圈
+    xs.sort((a, b) => a - b)
+    ys.sort((a, b) => a - b)
+    const q = Math.floor(xs.length * 0.02)
+    left = xs[q]
+    right = xs[xs.length - 1 - q]
+    top = ys[q]
+    bottom = ys[ys.length - 1 - q]
+  } else {
+    left = w * 0.18; right = w * 0.82; top = h * 0.05; bottom = h * 0.96
+  }
+  left = Math.max(0, Math.min(w, left))
+  right = Math.max(0, Math.min(w, right))
+  top = Math.max(0, Math.min(h, top))
+  bottom = Math.max(0, Math.min(h, bottom))
+  const bounds = { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+
+  // 头部范围：以头骨屏幕坐标为准（MMD 头骨在颈部/下巴附近），圆心略上移盖住整颗头
+  const headWorld = new THREE.Vector3()
+  headBone.value?.getWorldPosition(headWorld)
+  const headScreen = headBone.value ? projectWorldToScreen(headWorld) : null
+  const r = Math.max(70, Math.min(150, bounds.height * 0.18))
+  const head = headScreen
+    ? { x: headScreen.x, y: headScreen.y - r * 0.35, r }
+    : { x: w / 2 + off.left, y: h * 0.3 + off.top, r: Math.max(60, h * 0.12) }
+  return { bounds, head }
 }
 
 // 获取当前大小/位置/方向（供外部进入调整模式时同步滑杆初值）
@@ -1526,7 +1702,7 @@ const setLookForward = (forward) => {
 }
 
 // 暴露给 Home：滑杆调大小 / 完成保存 / 重置 / 头部屏幕坐标 / 情绪表情 / 看向正前方 / 恢复默认表情
-defineExpose({ setScale, setRy, saveTransform, resetTransform, getHeadScreenPos, getTransform, setEmotion, setLookForward, clearEmotion })
+defineExpose({ setScale, setRy, saveTransform, resetTransform, getHeadScreenPos, getTransform, getFeedLayout, setEmotion, setLookForward, clearEmotion })
 </script>
 
 <style scoped>

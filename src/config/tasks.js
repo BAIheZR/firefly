@@ -244,6 +244,7 @@ export const useTasksStore = defineStore('tasks', {
       totalSignDays: 0,      // 累计签到天数
       totalShopBuys: 0,      // 累计购买次数
       totalShopGold: 0,      // 累计消费金币
+      totalEarnedGold: 0,    // 累计赚取金币（挂机/签到/开箱/小游戏/出售等，不含任务奖励与兑换码）
       totalClothCount: 0,    // 服装数量
       totalItemCount: 0,     // 物品数量
       totalMusicImports: 0,  // 音乐导入次数

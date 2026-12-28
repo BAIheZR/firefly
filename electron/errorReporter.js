@@ -285,7 +285,7 @@ function showErrorWindow() {
 }
 
 // ---------- 致命错误上报入口 ----------
-export function reportCritical({ source = '未知', title, error = '', extra = '' }) {
+function reportCritical({ source = '未知', title, error = '', extra = '' }) {
   const detail = [error, extra].filter(Boolean).join('\n\n')
   const analysis = analyze(`${title}\n${detail}`)
   currentReport = { analysis, source, detail: clip(detail), time: fullTimeStr() }
@@ -466,8 +466,4 @@ export function initErrorReporter() {
     // 报错系统自身初始化失败也绝不能阻塞游戏启动
     try { console.error('[errorReporter] 初始化失败:', err) } catch (_) {}
   }
-}
-
-export function getLogsDir() {
-  return logsDir
 }

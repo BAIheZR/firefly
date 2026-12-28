@@ -74,6 +74,24 @@ const headScreenPos = computed(() => {
   }
 })
 
+/** 模型内容外框在视口里的矩形（投喂时判断「拖到模型范围内」用） */
+const modelBounds = computed(() => {
+  if (status.value !== 'ready' || !contentBox) return null
+  const s = fitScale.value * props.scale
+  const w = contentBox.w * s
+  const h = contentBox.h * s
+  const cx = stageSize.value.w / 2 + props.offsetX
+  const cy = stageSize.value.h / 2 + props.offsetY
+  return { left: cx - w / 2, top: cy - h / 2, right: cx + w / 2, bottom: cy + h / 2, width: w, height: h }
+})
+
+/** 嘴部近似位置：内容外框顶边中点的水平位置、垂直方向落在头部偏下一点（全身上部） */
+const mouthScreenPos = computed(() => {
+  const b = modelBounds.value
+  if (!b) return null
+  return { x: b.left + b.width * 0.5, y: b.top + b.height * 0.11 }
+})
+
 // 等 ticker 真正走过 n 帧（限帧后 ticker 比 rAF 慢，不能等 rAF）；另配超时兜底防止卡在 loading
 function waitTicks(n, timeoutMs = 800) {
   if (!app) return Promise.resolve()
@@ -427,6 +445,8 @@ onBeforeUnmount(() => {
 defineExpose({
   status,
   headScreenPos,
+  modelBounds,
+  mouthScreenPos,
   playMotion,
   reload: () => mount(),
   getContentBox: () => contentBox,

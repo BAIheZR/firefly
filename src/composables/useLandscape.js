@@ -4,7 +4,7 @@ import router from '@/router'
 import { canLockOrientation, isMobileDevice } from '@/utils/device'
 
 // 要横屏的页面只认路由 meta.landscape，清单在 router/index.js 里，别在这儿再列白名单
-export const shouldLockRoute = (route) => !!route?.meta?.landscape
+const shouldLockRoute = (route) => !!route?.meta?.landscape
 
 // 全屏是不是我们开的：只有我们开的才由我们关，别把用户在设置页自己开的全屏一起关掉
 let weOpenedFullscreen = false
@@ -38,7 +38,7 @@ async function lockLandscape() {
 }
 
 // 尽力横屏（用在路由跳转、回到前台这类非手势时机）：已安装 PWA / 已全屏时能成，其余静默失败交给遮罩
-export async function enterLandscape() {
+async function enterLandscape() {
   if (!isMobileDevice) return false
   if (await lockLandscape()) return true
   if (!isFsApiAvailable() || document.fullscreenElement) return false
@@ -78,7 +78,7 @@ export function enterLandscapeByGesture() {
 
 // 还原：解锁方向 + 关掉**我们开的**那个全屏。
 // 不判断「当初有没有锁上」——解锁本身是幂等且安全的，省掉一个只在排障时才有用的状态位。
-export function exitLandscape() {
+function exitLandscape() {
   if (canLockOrientation) {
     try { screen.orientation.unlock() } catch (e) { /* 已解锁 / 不支持，忽略 */ }
   }

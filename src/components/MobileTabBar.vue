@@ -30,9 +30,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isNarrow } from '@/utils/device'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,9 +54,6 @@ function go(btn) {
   if (isActive(btn)) return
   router.push(btn.path)
 }
-
-// 暴露给模板用（保留 isNarrow 引用，便于后续按需做更细的分支）
-const narrow = computed(() => isNarrow.value)
 </script>
 
 <style scoped>

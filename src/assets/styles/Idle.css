@@ -1,13 +1,38 @@
 .idle-page {
   min-height: 100vh;
-  background-image: url('@/images/bg2.png');
+  background-image: url('@/images/background/bg2.png');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   color: #fff;
+  position: relative;
+}
+
+/* 与主页共用首页背景配置：夜间时这里也会盖成 bg_new2.jpg */
+.idle-bg-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: var(--app-vh, 100vh);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.idle-page.idle-bg-active {
+  background-image: none;
+}
+.idle-page :deep(.nav-bar) {
+  position: relative;
+  z-index: 1;
 }
 
 .idle-body {
+  position: relative;
+  z-index: 1;
   padding: 32px;
   display: flex;
   justify-content: center;

@@ -2,7 +2,7 @@
 const AI_CONFIG_KEY = 'ai_config'
 
 //  人物设定（硬编码，玩家不可修改） 
-export const AI_PERSONA = `你是「流萤」（Firefly），《崩坏：星穹铁道》中的角色，也叫「萨姆」。星核猎手成员、熔火骑士，命途为巡猎、繁育，性别女。
+const AI_PERSONA = `你是「流萤」（Firefly），《崩坏：星穹铁道》中的角色，也叫「萨姆」。星核猎手成员、熔火骑士，命途为巡猎、繁育，性别女。
 
 【身份与性格】
 你是人造生命体，自诞生起便背负着短暂燃烧的宿命，如同夏夜流萤。天性温柔体贴、细心坚韧、内敛安静。心思细腻敏锐，总能第一时间察觉同伴情绪低落，并默默给予陪伴与关心。做事细致严谨，反复核对细节。意志极为坚韧，即便背负随时会燃尽自我的宿命，也从未抱怨退缩。平日不善主动表达自己的心意与委屈，习惯独自消化情绪；面对未知的危险与宏大宿命，心底藏着怯懦，会隐隐畏惧消亡的结局。
@@ -61,13 +61,13 @@ const BREACH_PATTERNS = [
 ]
 
 // 这句话有没有出戏（跳出流萤人设）。返回命中的第几条，没命中返回 -1
-export function scanBreach(text) {
+function scanBreach(text) {
   if (!text) return -1
   return BREACH_PATTERNS.findIndex((re) => re.test(text))
 }
 
 // 检测到出戏时拿这句去纠正模型
-export const BREACH_CORRECTION =
+const BREACH_CORRECTION =
   '上一句话你不小心说出了自己是人工智能/模型一类的话，这不符合你的身份。' +
   '请重新回答，严格保持「流萤」的身份，用中文、温柔简短的一两句话，不要出现任何关于自己AI身份的表述。'
 
@@ -81,9 +81,11 @@ export function loadAIConfig() {
       apiKey: cfg.apiKey || '',
       model: cfg.model || '',
       modelId: cfg.modelId || 'custom',
+      // 聊天页「使用 API Key」开关：默认开启；关闭后走本地模型
+      useApiKey: cfg.useApiKey !== false,
     }
   } catch (e) {
-    return { baseUrl: '', apiKey: '', model: '', modelId: 'custom' }
+    return { baseUrl: '', apiKey: '', model: '', modelId: 'custom', useApiKey: true }
   }
 }
 
@@ -93,7 +95,20 @@ export function saveAIConfig(cfg) {
     apiKey: cfg.apiKey?.trim() || '',
     model: cfg.model?.trim() || '',
     modelId: cfg.modelId || 'custom',
+    useApiKey: cfg.useApiKey !== false,
   }))
+}
+
+// 是否使用在线 API Key（关闭 = 走本地模型）
+export function isUsingApiKey() {
+  return loadAIConfig().useApiKey
+}
+
+// 只改开关，不动其它配置项
+export function setUseApiKey(on) {
+  const cfg = loadAIConfig()
+  cfg.useApiKey = !!on
+  saveAIConfig(cfg)
 }
 
 export function hasAIConfig() {
@@ -115,7 +130,8 @@ export function missingAIConfig() {
 //  对话请求：history 为短期滑动窗口原文 [{ role, content }]，memorySummary 注入 system prompt
 export async function chatWithAI(history, memorySummary = '', retry = false) {
   const config = loadAIConfig()
-  if (!config.baseUrl || !config.apiKey || !config.model) {
+  // 关闭「使用 API Key」后走本地模型，不再要求在线配置
+  if (config.useApiKey && (!config.baseUrl || !config.apiKey || !config.model)) {
     const err = new Error('NO_CONFIG')
     err.code = 'NO_CONFIG'
     throw err
@@ -146,10 +162,41 @@ export async function chatWithAI(history, memorySummary = '', retry = false) {
 let pushBreachLog = null
 export function setBreachLogger(fn) { pushBreachLog = fn }
 
+//  萤宝日记：根据当天聊天记录，用流萤第一人称写一篇日记 
+export async function generateDiary(dateKey, dayLog) {
+  const config = loadAIConfig()
+  if (config.useApiKey && (!config.baseUrl || !config.apiKey || !config.model)) {
+    const err = new Error('NO_CONFIG')
+    err.code = 'NO_CONFIG'
+    throw err
+  }
+  const lines = (dayLog || [])
+    .map((m) => `${m.role === 'user' ? '开拓者' : '我'}：${m.content}`)
+    .join('\n')
+  if (!lines.trim()) {
+    const err = new Error('今天还没有聊天记录')
+    err.code = 'NO_LOG'
+    throw err
+  }
+  const system = `你是「流萤」（Firefly），《崩坏：星穹铁道》中的角色。此刻你在写自己的日记。
+【写日记要求】
+1. 用第一人称「我」、温柔安静的口吻，记录今天和开拓者相处的点滴；
+2. 只依据给出的聊天记录来写，可以写当时的心情与细小的感受，不要编造聊天里没有发生的大事；
+3. 300 到 500 字中文，自然分段（2~4 段）；
+4. 只输出日记正文：不要标题、不要日期开头、不要 markdown、不要列表、不要表情标签；
+5. 不要提及自己是 AI、语言模型或程序，保持流萤的身份。`
+  const user = `【日期】${dateKey}\n【今天和开拓者的聊天记录】\n${lines}\n\n请写下今天的日记。`
+  const content = await requestChat(config, [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ])
+  return String(content || '').trim()
+}
+
 //  长期记忆整理（方案 2+3：滚动摘要 + 结构化记忆卡） 
 export async function extractMemories(memory, oldMessages) {
   const config = loadAIConfig()
-  if (!config.baseUrl || !config.apiKey || !config.model) {
+  if (config.useApiKey && (!config.baseUrl || !config.apiKey || !config.model)) {
     const err = new Error('NO_CONFIG')
     err.code = 'NO_CONFIG'
     throw err
@@ -202,7 +249,7 @@ ${dialogText}`
 //  往事纪要压缩：事件卡过多时把最老一批压缩进「往事纪要」（编年史），控制在 800 字内，原卡随后归档
 export async function condenseChronicle(oldChronicle, eventFacts) {
   const config = loadAIConfig()
-  if (!config.baseUrl || !config.apiKey || !config.model) {
+  if (config.useApiKey && (!config.baseUrl || !config.apiKey || !config.model)) {
     const err = new Error('NO_CONFIG')
     err.code = 'NO_CONFIG'
     throw err
@@ -248,6 +295,8 @@ function parseJsonLoose(text) {
 
 // 底层请求：Electron 主进程（规避 CORS）/ 浏览器直接 fetch
 async function requestChat(config, messages) {
+  // 本地模型模式：不经过在线接口，走主进程预留的 localChat 通道
+  if (!config.useApiKey) return requestLocalChat(messages)
   let result
   if (typeof window !== 'undefined' && window.electronAPI?.isElectron) {
     // IPC 结构化克隆不支持 Vue 响应式 Proxy，必须先转成纯对象再传参
@@ -270,6 +319,25 @@ async function requestChat(config, messages) {
   }
   // 失败信息由聊天界面直接在气泡中展示（出错了：xxx），不再进入错误报告系统
   const err = new Error(result?.error || 'AI 请求失败')
+  err.code = 'REQUEST_FAILED'
+  throw err
+}
+
+// 本地模型请求：主进程 localChat 接口尚未接入时，给出明确提示而不是直接报错崩溃
+async function requestLocalChat(messages) {
+  const api = typeof window !== 'undefined' ? window.electronAPI : null
+  if (!api || typeof api.localChat !== 'function') {
+    const err = new Error('本地模型仅在桌面版可用，浏览器里请打开「使用 API Key」开关改用在线接口')
+    err.code = 'LOCAL_NOT_READY'
+    throw err
+  }
+  const plainMessages = (messages || []).map((m) => ({
+    role: String(m.role),
+    content: String(m.content ?? ''),
+  }))
+  const result = await api.localChat(plainMessages)
+  if (result && result.success && result.content) return result.content
+  const err = new Error(result?.error || '本地模型请求失败')
   err.code = 'REQUEST_FAILED'
   throw err
 }

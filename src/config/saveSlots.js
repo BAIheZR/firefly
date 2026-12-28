@@ -21,6 +21,8 @@ export const SAVE_KEYS = [
   'player_action_bonus',
   'player_action_recover',
   'player_action_recover_time',
+  // 行动点上限修复的一次性迁移标记（每档各迁一次，随存档走）
+  'player_ap_cap_fix_v1',
   'player_selected_buffs',
   'player_buff_reroll',
   'player_level_data',
@@ -46,6 +48,17 @@ export const SAVE_KEYS = [
   'gomoku_profile',
   // 开箱箱子库存（拥有多少个箱子）：属于养成进度，随存档走
   'player_chest_inventory',
+  // 兑换码：身份码 + 已兑换批次记录，随存档走、按槽位隔离
+  'redeem_identity',
+  'redeemed_codes',
+  // 每日任务：当天抽到的 3 个任务 + 领取记录 + 统计基线，随存档走
+  'daily_tasks_data',
+  // 萤宝日记 / 聊天日志 / 每日图片小故事：属于养成进度，随存档走、按槽位隔离
+  'firefly_diary_entries',
+  'firefly_diary_chat_log',
+  'firefly_daily_stories',
+  // 注意：diary_intro_seen（开场剧情已看过）故意**不**入档 —— 它是整个安装的全局标记，
+  // 只在首次（含更新后首次）打开时播一次；放进 SAVE_KEYS 会随切档/新建档被清掉导致重播。
 ]
 
 // 明确不入档的 key（防止以后误加）：current_slot_id 槽位指针、pending_greeting 一次性问候标记、
@@ -261,5 +274,3 @@ export const useSaveSlotsStore = defineStore('saveSlots', {
     },
   },
 })
-
-export { SLOT_COUNT }

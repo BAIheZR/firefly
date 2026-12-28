@@ -582,4 +582,110 @@
   }
 }
 
+/* ===== 腹黑增强：萤宝状态徽章 / 棋盘压迫层 / 暗红失败蒙层 ===== */
+
+/* 标题旁的萤宝模式徽章（认真腹黑 / 放水 / 玩闹 / 平常） */
+.ai-mood {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 138, 74, 0.5);
+  background: rgba(255, 255, 255, 0.55);
+  color: #6b4f2a;
+  letter-spacing: 0.5px;
+}
+.ai-mood i { font-size: 11px; }
+.ai-mood.is-hunt {
+  color: #8e1f2c;
+  border-color: rgba(190, 48, 62, 0.55);
+  background: rgba(190, 48, 62, 0.1);
+  box-shadow: 0 0 10px rgba(190, 48, 62, 0.18);
+}
+.ai-mood.is-soft {
+  color: #2e7d5b;
+  border-color: rgba(46, 125, 91, 0.45);
+  background: rgba(46, 125, 91, 0.1);
+}
+.ai-mood.is-play { color: #6d4bb8; border-color: rgba(109, 75, 184, 0.45); background: rgba(124, 92, 214, 0.1); }
+.ai-mood.is-normal { color: #6b5a40; }
+
+/* 棋盘容器需要作为压迫层的定位父级 */
+.board-wrap { position: relative; }
+
+/* 萤宝思考中：棋盘压暗 + 轻微血色晕影，落子被锁 */
+.board-wrap.is-thinking .board {
+  filter: saturate(0.75) brightness(0.86);
+  box-shadow:
+    0 0 0 2px rgba(120, 75, 20, 0.6) inset,
+    0 0 0 3px rgba(160, 34, 48, 0.35),
+    0 10px 28px rgba(90, 20, 28, 0.35);
+  transition: filter 0.3s ease, box-shadow 0.3s ease;
+}
+.board-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  color: #fff3f0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 8px rgba(90, 16, 24, 0.85);
+  background: radial-gradient(circle at 50% 50%, rgba(120, 20, 30, 0.12), rgba(60, 8, 14, 0.32));
+  border-radius: 14px;
+  animation: board-lock-in 0.25s ease both;
+}
+.board-lock i { font-size: 20px; color: #ffd9d4; }
+@keyframes board-lock-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 输给萤宝：结果蒙层换成暗红压迫色调 */
+.result-overlay.is-ai-win {
+  background: radial-gradient(circle at 50% 35%, rgba(96, 12, 22, 0.55), rgba(26, 4, 8, 0.78));
+  backdrop-filter: blur(6px) saturate(0.8);
+}
+.result-overlay.is-ai-win .result-card {
+  background: linear-gradient(160deg, #2a1418 0%, #1b0b0f 100%);
+  border-color: rgba(200, 60, 74, 0.55);
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+.result-overlay.is-ai-win .result-title.is-lose { color: #ff8d8d; }
+.result-overlay.is-ai-win .result-sub { color: #d9b9bb; }
+.result-overlay.is-ai-win .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f0d6d8;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.result-overlay.is-ai-win .btn-primary {
+  background: #a8323f;
+  border-color: #a8323f;
+}
+.result-taunt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 20px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #ffb3b3;
+  background: rgba(190, 48, 62, 0.16);
+  border: 1px dashed rgba(220, 90, 104, 0.55);
+  border-radius: 10px;
+}
+.result-taunt i { color: #ff8d8d; }
+
 

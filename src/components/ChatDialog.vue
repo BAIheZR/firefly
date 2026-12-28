@@ -1,16 +1,30 @@
 <template>
   <div class="chat-dialog" @click.stop>
     <div class="chat-panel">
-      <div class="chat-header">
-        <div class="chat-title">
-          <i class="fa-solid fa-comment-dots"></i>
-          <span>流萤</span>
-        </div>
-        <div class="chat-actions">
-          <button class="chat-icon-btn chat-close" title="关闭" @click="emit('close')">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
+      <!-- 在线 / 本地切换：关闭即走本地模型，不再消耗 API Key -->
+      <div class="chat-mode-bar">
+        <span class="chat-mode-name">
+          <i class="fa-solid fa-key"></i>
+          <span>使用 API Key</span>
+        </span>
+        <button
+          type="button"
+          class="chat-switch"
+          :class="{ on: useApiKey }"
+          role="switch"
+          :aria-checked="useApiKey"
+          :title="useApiKey ? '当前使用在线 API Key，点击切换到本地模型' : '当前使用本地模型，点击切换到在线 API Key'"
+          @click="toggleUseApiKey"
+        >
+          <span class="chat-switch-dot"></span>
+        </button>
+        <span class="chat-mode-state" :class="{ local: !useApiKey }">
+          {{ useApiKey ? '在线模型' : '本地模型' }}
+        </span>
+      </div>
+      <div v-if="!useApiKey" class="chat-local-tip">
+        <i class="fa-solid fa-computer"></i>
+        <span>当前为本地离线模式，直接和流萤聊天，无需 API Key</span>
       </div>
 
       <!-- 未配置 AI：这就是玩家唯一能看到引导的地方（没配置时下面整块对话区都不渲染），
@@ -61,6 +75,7 @@ import { ref, watch, nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   chatWithAI, extractMemories, condenseChronicle, hasAIConfig, missingAIConfig, INPUT_MAX_LEN, setBreachLogger,
+  isUsingApiKey, setUseApiKey,
 } from '@/services/ai'
 import { ElMessage } from 'element-plus'
 import {
@@ -78,16 +93,10 @@ import { getCurrentAffection, changeAffection } from '@/config/inventory'
 import { takeDailyQuota, DAILY_CAPS } from '@/utils/affectionDaily'
 import { getAffectionStageInfo } from '@/config/affectionStages'
 import { getAffectionUnlocks } from '@/config/affectionUnlocks'
-import { extractEmotionKey, stripEmotionTag, DEFAULT_EMOTION } from '@/config/emotion'
-
-const emit = defineEmits(['close'])
+import { stripEmotionTag } from '@/config/emotion'
+import { appendDayMessage } from '@/services/diary'
 
 const router = useRouter()
-
-// 广播情绪给 3D 模型（Home 监听 window 'model-emotion' 事件 → pmxRef.setEmotion）
-function broadcastEmotion(emotionKey) {
-  window.dispatchEvent(new CustomEvent('model-emotion', { detail: { emotion: emotionKey } }))
-}
 
 // 出戏留痕：模型说出「我是人工智能」这类越界话时记一笔，
 // 人设词是软约束、兜底是硬闸，出戏次数多了说明 system prompt 有漏洞要补
@@ -97,7 +106,22 @@ setBreachLogger((hit) => {
   console.warn(`[流萤] 第 ${breachCount} 次出戏被兜住，命中规则 #${hit}`)
 })
 
-const configured = ref(hasAIConfig())
+// 在线 / 本地模型开关：关闭后不要求 API 配置，直接进入对话区走本地模型
+const useApiKey = ref(isUsingApiKey())
+const configured = ref(useApiKey.value ? hasAIConfig() : true)
+
+function toggleUseApiKey() {
+  useApiKey.value = !useApiKey.value
+  setUseApiKey(useApiKey.value)
+  configured.value = useApiKey.value ? hasAIConfig() : true
+  if (!useApiKey.value) {
+    ElMessage.info('已切换到本地模型（不再使用 API Key）')
+  } else if (!hasAIConfig()) {
+    ElMessage.warning('已切换到 API Key 模式，但还没有配置 API，请先到「设置 → AI 服务」填写')
+  } else {
+    ElMessage.success('已切换到 API Key 模式')
+  }
+}
 const messages = ref([])
 const inputText = ref('')
 const loading = ref(false)
@@ -121,8 +145,6 @@ onMounted(() => {
     if (!greeted) {
       messages.value.push({ role: 'assistant', content: '开拓者，你来了呀。' })
       localStorage.setItem('ai_chat_greeted', '1')
-      // 初始情绪：开心（仅首次问候时触发）
-      broadcastEmotion(DEFAULT_EMOTION)
     }
   }
   memory.value = loadMemory()
@@ -220,7 +242,7 @@ async function send() {
   // 兜底：正常路径下「没配置」时整块对话区都不渲染、根本点不到发送，所以这里基本走不到。
   // 但配置可能在会话中途失效（Key 被清掉 / 换了存档），这时要给个说法。
   // ★ 三步引导只维护在模板的空状态里那一处，别在这儿再写一遍（2026-10-09）
-  if (!hasAIConfig()) {
+  if (useApiKey.value && !hasAIConfig()) {
     const miss = missingAIConfig()
     ElMessage.warning(miss.length ? `AI 配置已失效：还差 ${miss.join('、')}` : 'AI 配置已失效')
     configured.value = false
@@ -232,6 +254,8 @@ async function send() {
     inputText.value = text
   }
   messages.value.push({ role: 'user', content: text })
+  // 记入当天聊天日志，供「萤宝日记」生成日记使用
+  appendDayMessage('user', text)
   // 认真聊一句涨一点好感（受每日上限约束，超了就不给）。
   // 要求 ≥5 字，挡掉「嗯」「哦」这类凑数刷分
   if (text.length >= 5) {
@@ -245,13 +269,16 @@ async function send() {
     // 近期原文窗口（当前对话连贯性）+ 长期记忆（关系状态/档案卡/近期事件/往事纪要/近期摘要）
     const windowMessages = messages.value.slice(-CONTEXT_WINDOW)
     const rawReply = await chatWithAI(windowMessages, buildMemoryText(memory.value, buildRelationText()))
-    // 先提取句首 [emotion:xxx] 情绪（无则用默认开心），再剥离标签只显示正文
-    const emotionKey = extractEmotionKey(rawReply) || DEFAULT_EMOTION
-    messages.value.push({ role: 'assistant', content: stripEmotionTag(rawReply) })
-    broadcastEmotion(emotionKey)
+    // 模型回复开头仍带 [emotion:xxx] 标签，这里只做剥离，正文显示到气泡里
+    const replyText = stripEmotionTag(rawReply)
+    messages.value.push({ role: 'assistant', content: replyText })
+    appendDayMessage('assistant', replyText)
   } catch (err) {
     if (err?.code === 'NO_CONFIG') {
       configured.value = false
+    } else if (err?.code === 'LOCAL_NOT_READY') {
+      // 本地模型推理接口还没接上：直接把原因写进气泡，别伪装成网络错误
+      messages.value.push({ role: 'assistant', content: `（${err.message}）` })
     } else {
       messages.value.push({ role: 'assistant', content: `（出错了：${err?.message || '未知错误'}）` })
     }
@@ -264,13 +291,12 @@ async function send() {
 }
 
 function goSettings() {
-  emit('close')
   router.push('/set')
 }
 
-// 供父组件在抽屉关闭时调用：立即整理一次，短对话也能录入长期记忆
+// 供父组件在离开聊天页时调用：立即整理一次，短对话也能录入长期记忆
 defineExpose({
-  onDrawerClosed: () => maybeSummarize(true),
+  onLeave: () => maybeSummarize(true),
 })
 </script>
 
@@ -280,66 +306,107 @@ defineExpose({
   height: 100%;
 }
 
+/* 与游戏主体同款纸感暖色（NavBar / 背包页）：米白纸底 + 棕金强调 */
 .chat-panel {
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: #fbf7ee;
   overflow: hidden;
-  /* 抽屉从底部滑出，顶部加圆角更精致 */
-  border-top-left-radius: 16px;
-  border-top-right-radius: 16px;
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
 }
 
-.chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: linear-gradient(90deg, #3FA98A, #2E8B6F);
-  color: #fff;
-}
-
-.chat-title {
+/* 顶部：在线 API Key / 本地模型 切换条 */
+.chat-mode-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
+  padding: 8px 14px;
+  background: rgba(176, 138, 74, 0.08);
+  border-bottom: 1px solid rgba(176, 138, 74, 0.22);
+  font-size: 12.5px;
+  color: #3a3126;
 }
 
-.chat-title i {
-  font-size: 15px;
-}
-
-.chat-actions {
-  display: flex;
+.chat-mode-name {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  font-weight: 600;
 }
 
-.chat-icon-btn {
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #fff;
-  font-size: 14px;
+.chat-mode-name i { color: #b08a4a; }
+
+.chat-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(176, 138, 74, 0.45);
+  border-radius: 999px;
+  background: #e7dcc8;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-.chat-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  transform: translateY(-1px);
+.chat-switch.on {
+  background: linear-gradient(145deg, #c79a55, #a5763c);
+  border-color: #a5763c;
+}
+
+.chat-switch-dot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fffdf8;
+  box-shadow: 0 1px 3px rgba(58, 49, 38, 0.3);
+  transition: transform 0.2s ease;
+}
+
+.chat-switch.on .chat-switch-dot { transform: translateX(18px); }
+
+.chat-mode-state {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(63, 169, 138, 0.15);
+  color: #2e8b6f;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.chat-mode-state.local {
+  background: rgba(176, 138, 74, 0.18);
+  color: #8a5f22;
+}
+
+.chat-local-tip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #fff4dc;
+  border-bottom: 1px solid rgba(176, 138, 74, 0.25);
+  color: #7a5a1e;
+  font-size: 12px;
+}
+
+.chat-local-tip span { flex: 1; }
+
+.chat-local-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #8a5f22;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* 未配置 */
@@ -355,7 +422,7 @@ defineExpose({
 
 .chat-empty i {
   font-size: 34px;
-  color: #3FA98A;
+  color: #b08a4a;
 }
 
 .chat-empty p {
@@ -381,9 +448,9 @@ defineExpose({
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border: 1px solid #3FA98A;
+  border: 1px solid #b08a4a;
   border-radius: 999px;
-  background: #3FA98A;
+  background: linear-gradient(145deg, #c79a55, #a5763c);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -392,8 +459,8 @@ defineExpose({
 }
 
 .chat-go-set:hover {
-  background: #2E8B6F;
-  border-color: #2E8B6F;
+  background: linear-gradient(145deg, #b08a4a, #8a6a2e);
+  border-color: #8a6a2e;
   transform: translateY(-2px);
 }
 
@@ -431,20 +498,20 @@ defineExpose({
 }
 
 .chat-msg.user .chat-bubble {
-  background: #3FA98A;
+  background: linear-gradient(145deg, #c79a55, #a5763c);
   color: #fff;
   border-bottom-right-radius: 4px;
 }
 
 .chat-msg.assistant .chat-bubble {
-  background: #f0fdfa;
-  color: #1f2937;
-  border: 1px solid rgba(63, 169, 138, 0.25);
+  background: #fffdf8;
+  color: #3a3126;
+  border: 1px solid rgba(176, 138, 74, 0.3);
   border-bottom-left-radius: 4px;
 }
 
 .chat-typing {
-  color: #6b7280;
+  color: #6b5a40;
   letter-spacing: 2px;
 }
 
@@ -453,21 +520,23 @@ defineExpose({
   display: flex;
   gap: 8px;
   padding: 10px 12px;
-  border-top: 1px solid rgba(63, 169, 138, 0.2);
+  border-top: 1px solid rgba(176, 138, 74, 0.25);
 }
 
 .chat-input {
   flex: 1;
   padding: 10px 14px;
-  border: 1px solid rgba(63, 169, 138, 0.4);
+  border: 1px solid rgba(176, 138, 74, 0.45);
   border-radius: 999px;
+  background: #fffdf8;
+  color: #3a3126;
   font-size: 14px;
   outline: none;
   transition: border-color 0.2s ease;
 }
 
 .chat-input:focus {
-  border-color: #3FA98A;
+  border-color: #b08a4a;
 }
 
 .chat-send {
@@ -478,7 +547,7 @@ defineExpose({
   justify-content: center;
   border: none;
   border-radius: 50%;
-  background: #3FA98A;
+  background: linear-gradient(145deg, #c79a55, #a5763c);
   color: #fff;
   font-size: 15px;
   cursor: pointer;
@@ -487,18 +556,17 @@ defineExpose({
 }
 
 .chat-send:hover:not(:disabled) {
-  background: #2E8B6F;
+  background: linear-gradient(145deg, #b08a4a, #8a6a2e);
   transform: translateY(-2px);
 }
 
 .chat-send:disabled {
-  background: #cbd5e1;
+  background: #cfc6b4;
   cursor: not-allowed;
 }
 
 /*  移动端适配  */
 @media (max-width: 768px) {
-  .chat-header { padding: 10px 12px; }
   .chat-messages { padding: 10px 12px; gap: 8px; }
   .chat-bubble { max-width: 84%; font-size: 14px; padding: 9px 12px; }
   /* 16px 是关键：小于 16px 时 iOS Safari 聚焦输入框会强制放大整个页面 */
@@ -511,19 +579,6 @@ defineExpose({
     gap: 6px;
   }
   .chat-send { width: 44px; height: 44px; flex-shrink: 0; }
-
-  /* 毛玻璃降级兜底：面板原本是 rgba(255,255,255,0.25) + blur(18px)，
-     移动端全站关掉 backdrop-filter 后，25% 白底等于没有，人物立绘会直接
-     透到消息区缝隙里，观感很脏。这里补成接近实色的白。 */
-  .chat-panel {
-    background: rgba(255, 255, 255, 0.94);
-  }
 }
-
-/* 深色模式下不要用上面的亮色兜底 */
-@media (max-width: 768px) {
-  :global(html.dark) .chat-panel {
-    background: rgba(24, 26, 25, 0.94);
-  }
-}
+/* 纸感暖色是游戏主体的固定风格，不跟随全局深色模式反转 */
 </style>

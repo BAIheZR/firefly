@@ -1,7 +1,7 @@
 {
   "name": "yingguangjiyou",
   "private": true,
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "萤养日记（Firefly Care Diary）- 养成类小游戏",
   "author": "BAIheZR",
   "license": "MIT",
@@ -9,10 +9,12 @@
   "type": "module",
   "scripts": {
     "sync:icon": "node -e \"const fs=require('fs');if(fs.existsSync('favicon.ico'))fs.copyFileSync('favicon.ico','public/favicon.ico')\"",
+    "build:java": "node scripts/build-java-jar.mjs",
     "predev": "npm run sync:icon",
     "dev": "vite",
     "prebuild": "npm run sync:icon",
     "build": "vite build",
+    "web": "vite --mode web --open",
     "preview": "vite preview",
     "electron:dev": "vite --mode development",
     "electron:build": "vite build",

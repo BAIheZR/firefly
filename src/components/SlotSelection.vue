@@ -97,7 +97,7 @@
 import { ref, onMounted } from 'vue'
 import { useSaveSlotsStore } from '@/config/saveSlots'
 
-const props = defineProps({
+defineProps({
   // 首次启动时没有「返回游戏」按钮（因为还没有可返回的档）
   firstRun: { type: Boolean, default: false },
 })

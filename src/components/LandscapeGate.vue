@@ -66,7 +66,7 @@ function onBack() {
 </script>
 
 <style scoped>
-/* z-index 9999：要盖住游戏页里最高的层（chess/werewolf 的结算遮罩也是 9999），
+/* z-index 9999：要盖住游戏页里最高的层（chess 的结算遮罩也是 9999），
    同时**不能**更高 —— App.vue 里首次启动的存档选择与条款弹窗同为 9999 且排在后面，
    靠 DOM 顺序压住本遮罩，保证那两步流程不会被横屏提示挡掉。 */
 .lg-mask {

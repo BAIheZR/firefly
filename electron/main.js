@@ -9,6 +9,10 @@ import { dirname, join, extname, basename } from 'path'
 import { exec } from 'node:child_process'
 import { initErrorReporter, log as reportLog, watchMainWindow, flushPendingCritical } from './errorReporter.js'
 import { createRoom, closeRoom, stopServer } from './multiplayer/wsServer.js'
+import { registerJavaIpc } from './javaRuntime.js'
+import { registerModelAdvisorIpc } from './modelAdvisor.js'
+import { registerLocalInferenceIpc } from './localInference.js'
+import { registerLocalImageScanIpc } from './localImageScan.js'
 // 地址解析与渲染进程共用同一份纯函数（src/utils/netAddr.js），避免两套实现漂移
 import { parseHostPort } from '../src/utils/netAddr.js'
 
@@ -282,7 +286,6 @@ ipcMain.handle('mp:trust-ws-host', (_event, host) => {
   const h = String(host || '').trim().toLowerCase()
   if (h) {
     trustedWsHosts.add(h)
-    console.log(`[mp] 已登记待放行证书的隧道主机：${h}`)
   }
   return true
 })
@@ -327,6 +330,14 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   // 注册联机隧道的证书放行回调（必须在 session 可用之后）
   installCertificateVerifyProc()
+  // Java 运行环境：检测 / 手动指定 / 自动下载（供模型检测、图片识别共用）
+  registerJavaIpc(ipcMain)
+  // 模型下载 · 电脑配置检测（Java ModelAdvisor 接口，缺文件时返回 notReady）
+  registerModelAdvisorIpc(ipcMain)
+  // 本地离线推理：无 API Key 对话 + 每日图片小故事（复用本地模型目录）
+  registerLocalInferenceIpc(ipcMain)
+  // 本机查找相关萤宝图片 + 人工确认（参考 test-ui）
+  registerLocalImageScanIpc(ipcMain)
   flushPendingCritical()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -928,7 +939,6 @@ ipcMain.handle('mp:probe-tunnel', async (_event, addr) => {
       error: '缺少远程端口：穿透面板里的访问地址形如「域名:端口」（如 frp-bus.com:37515），请把端口一起填上',
     }
   }
-  console.log(`[mp] 开始探测穿透地址 ${host}:${port}`)
 
   const tcp = await probeTcp(host, port)
   if (!tcp.ok) {
@@ -938,7 +948,6 @@ ipcMain.handle('mp:probe-tunnel', async (_event, addr) => {
 
   const t = await probeTls(host, port)
   if (t.ok) {
-    console.log(`[mp] 探测 ${host}:${port} 成功：端口讲 TLS，应按 wss:// 连接（自签名=${t.selfSigned}）`)
     return {
       success: true, host, port, reachable: true, scheme: 'wss',
       tls: true, selfSigned: !!t.selfSigned, issuer: t.issuer || '', subject: t.subject || '',
@@ -955,7 +964,6 @@ ipcMain.handle('mp:probe-tunnel', async (_event, addr) => {
       error: '端口不通 TLS，且明文 HTTP 被穿透节点拦下（返回 501）——请到穿透面板为这条隧道开启「自动 HTTPS」，再按 wss:// 使用',
     }
   }
-  console.log(`[mp] 探测 ${host}:${port} 成功：端口只讲明文，应按 ws:// 连接（${plain.statusLine || '无响应体'}）`)
   return {
     success: true, host, port, reachable: true, scheme: 'ws',
     tls: false, blocked: false, statusLine: plain.statusLine || '',

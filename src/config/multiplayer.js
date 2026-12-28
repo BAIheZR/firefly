@@ -996,7 +996,7 @@ export function resolveTunnelUrl(input, port = MP_PORT, forceScheme = '') {
 }
 
 // 没写协议头时按主机形态猜默认值：IP 直连走 ws，域名走 wss（猜错会由加入侧自动回退）
-export function guessScheme(input) {
+function guessScheme(input) {
   const host = extractHost(input)
   if (!host) return 'ws'
   return isIpLiteral(host) ? 'ws' : 'wss'
@@ -1006,7 +1006,7 @@ export function guessScheme(input) {
 // 具体实现见 @/utils/netAddr.js，主进程探测隧道地址时用的是同一份逻辑
 export { extractHost }
 
-export function isIpLiteral(host) {
+function isIpLiteral(host) {
   const h = String(host || '')
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true
   // IPv6 字面量（已去掉方括号）：含冒号即视为 IPv6；域名不允许出现冒号
@@ -1014,7 +1014,7 @@ export function isIpLiteral(host) {
 }
 
 // 生成候选连接地址。域名同时给出 ws:// 与 wss:// 两个候选，
-export function buildWsCandidates(input, port = MP_PORT) {
+function buildWsCandidates(input, port = MP_PORT) {
   const raw = (input || '').trim().replace(/\/+$/, '')
   if (!raw) return []
   const primary = resolveTunnelUrl(raw, port)

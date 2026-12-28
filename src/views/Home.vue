@@ -28,6 +28,8 @@
         :adjustMode="adjustMode"
         @transform-change="onTransformChange"
         @error="onPmxError"
+        @ready="onPmxReady"
+        @progress="onPmxProgress"
       />
       <!-- 穿了带 Live2D 模型的服装时优先用 Live2D；左下角可一键切回 2D 立绘 -->
       <Live2DViewer
@@ -41,6 +43,7 @@
         :offsetY="live2dTransform.y"
         :maxFps="isTouchDevice ? 30 : 60"
         @error="onLive2DError"
+        @ready="onLive2DReady"
       />
       <!-- 2D 立绘：穿的是图片服装，或者 3D 模型挂了时的兜底 -->
       <img
@@ -51,6 +54,8 @@
         :alt="equippedClothing?.name || '默认形象'"
         :style="characterImgStyle"
         draggable="false"
+        @load="onImgLoaded"
+        @error="onImgError"
       />
       <!-- 问候气泡（打字机效果，模拟角色正在说话） -->
       <Transition name="bubble">
@@ -86,7 +91,7 @@
         <i class="fa-solid fa-clock"></i>
         <span>挂机时间</span>
       </button>
-      <button type="button" class="chat-fab" title="和流萤聊天" @click="showChat = true">
+      <button type="button" class="chat-fab" title="和流萤聊天" @click="goChat">
         <i class="fa-solid fa-comment-dots"></i>
         <span>聊天</span>
       </button>
@@ -135,36 +140,122 @@
       <span class="fab-tooltip">{{ hasGamePath ? '启动星穹铁道' : '未配置路径，点击跳转官网' }}</span>
     </button>
 
-    <!-- AI 对话（底部抽屉滑出） -->
-    <el-drawer
-      v-model="showChat"
-      direction="btt"
-      size="35vh"
-      :with-header="false"
-      :modal="false"
-      :close-on-click-modal="false"
-      class="chat-drawer"
-    >
-      <ChatDialog ref="chatDialogRef" @close="showChat = false" />
-    </el-drawer>
+    <!-- 长按模型 1 秒：投喂进度提示 -->
+    <div v-if="longPress.active" class="feed-press" :style="{ left: longPress.x + 'px', top: longPress.y + 'px' }">
+      <i class="fa-solid fa-hand-holding-heart"></i>
+      <span>继续按住，打开投喂…</span>
+      <div class="feed-press-bar"><div class="feed-press-fill"></div></div>
+    </div>
+
+    <!-- 投喂层：单行物品栏（可左右拖动）+ 拖拽投喂 -->
+    <Transition name="feed-panel">
+      <div v-if="feedOpen" class="feed-layer">
+        <div class="feed-backdrop" @click="closeFeed"></div>
+
+        <div class="feed-hint">
+          <i class="fa-solid fa-hand-holding-heart"></i>
+          <span>{{ feedHintText }}</span>
+        </div>
+
+        <!-- 拖零食饮品：头部附近可投喂范围 -->
+        <div
+          v-if="feedDrag && feedDrag.rule === 'mouth' && feedLayout && feedLayout.head"
+          class="feed-drop-head"
+          :class="{ near: feedNear }"
+          :style="{
+            left: (feedLayout.head.x - feedLayout.head.r) + 'px',
+            top: (feedLayout.head.y - feedLayout.head.r) + 'px',
+            width: feedLayout.head.r * 2 + 'px',
+            height: feedLayout.head.r * 2 + 'px',
+          }"
+        >
+          <span class="feed-drop-head-label">{{ feedNear ? '松手投喂' : '把零食递到流萤头边' }}</span>
+        </div>
+
+        <!-- 拖周边 / 整活杂货：模型范围提示 -->
+        <div
+          v-if="feedDrag && feedDrag.rule === 'model' && feedLayout && feedLayout.bounds"
+          class="feed-drop-model"
+          :class="{ near: feedNear }"
+          :style="{
+            left: feedLayout.bounds.left + 'px',
+            top: feedLayout.bounds.top + 'px',
+            width: feedLayout.bounds.width + 'px',
+            height: feedLayout.bounds.height + 'px',
+          }"
+        >
+          <span class="feed-drop-model-label">{{ feedNear ? '松手投喂' : '把东西放到流萤身边' }}</span>
+        </div>
+
+        <div class="feed-tray-wrap">
+          <div class="feed-tray-head">
+            <div class="feed-tray-title">
+              <i class="fa-solid fa-bowl-food"></i>
+              <span>投喂流萤</span>
+              <span class="feed-tray-sub">左右拖动挑东西 · 把物品拖出去</span>
+            </div>
+            <button type="button" class="feed-close" @click="closeFeed">
+              <i class="fa-solid fa-xmark"></i>
+              <span>关闭</span>
+            </button>
+          </div>
+
+          <div v-if="feedItems.length" ref="trayEl" class="feed-tray" @pointerdown="onTrayPointerDown" @wheel="onTrayWheel">
+            <div
+              v-for="it in feedItems"
+              :key="it.id"
+              class="feed-chip"
+              :class="{ 'is-dragging': feedDrag && feedDrag.item.id === it.id }"
+              @pointerdown.stop="onChipPointerDown($event, it)"
+            >
+              <div class="feed-chip-icon">
+                <img v-if="isImgIcon(itemDisplayIcon(it))" :src="itemDisplayIcon(it)" :alt="it.name" draggable="false" />
+                <i v-else :class="itemDisplayIcon(it) || 'fa-solid fa-box'"></i>
+              </div>
+              <div class="feed-chip-info">
+                <div class="feed-chip-name" :title="it.name">{{ it.name }}</div>
+                <span class="feed-chip-rule" :class="feedRuleOf(it)">{{ feedRuleOf(it) === 'mouth' ? '拖到头边' : '拖到身边' }}</span>
+              </div>
+              <span class="feed-chip-count">剩 {{ it.count }}</span>
+            </div>
+          </div>
+          <div v-else class="feed-empty">
+            <i class="fa-solid fa-bowl-food"></i>
+            <span>仓库里还没有能投喂的东西</span>
+            <button type="button" class="feed-empty-btn" @click="goShopFromFeed">去商店买点</button>
+          </div>
+        </div>
+
+        <!-- 拖动中的物品：左右晃动 -->
+        <div v-if="feedDrag" class="feed-ghost" :class="{ near: feedNear }" :style="feedGhostStyle">
+          <div class="feed-ghost-inner">
+            <img v-if="isImgIcon(itemDisplayIcon(feedDrag.item))" :src="itemDisplayIcon(feedDrag.item)" :alt="feedDrag.item.name" draggable="false" />
+            <i v-else :class="itemDisplayIcon(feedDrag.item) || 'fa-solid fa-box'"></i>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
   </div>
 </template>
 
 <script setup>
 defineOptions({ name: 'Home' })
 import NavBar from '@/components/NavBar.vue'
-import ChatDialog from '@/components/ChatDialog.vue'
 import PMXCharacter from '@/components/PMXCharacter.vue'
 import Live2DViewer from '@/components/Live2DViewer.vue'
 import { useRouter } from 'vue-router'
-import { ref, reactive, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 // 默认形象立绘：3D 模型挂掉时的兜底（跟签到页「默认形象」用的是同一张）
 import fireflyYuan from '@/images/game/firefly_yuan.png'
-import { useInventoryStore, BASE_ACTION_POINT, ACTION_POINT_PER_LEVEL } from '@/config/inventory'
+import { useInventoryStore, BASE_ACTION_POINT, ACTION_POINT_PER_LEVEL, ALL_ITEMS } from '@/config/inventory'
+import { ElMessage } from 'element-plus'
+import { feedRuleOf, itemDisplayIcon, isImgIcon } from '@/components/shop/shopItem'
 import { AFFECTION_MAX } from '@/config/affectionStages'
 import { useBackgroundStore } from '@/config/background'
 import { getLoginGreeting, getSignGreeting, getAffectionStage, getAffectionGreeting, getHoverGreeting } from '@/config/greetings'
 import { isTouchDevice } from '@/utils/device'
+import { bootReady, bootProgress } from '@/utils/bootGate'
 import iconImg from '@/images/item/icon.png'
 
 const router = useRouter()
@@ -202,6 +293,15 @@ const pmxFailed = ref(false)
 const onPmxError = (e) => {
   console.warn('[Home] 3D 模型初始化失败，改用 2D 立绘兜底：', e)
   pmxFailed.value = true
+  // 启动加载门：3D 挂了要让 2D 立绘接管放行（图片可能早已在缓存里，不会再触发 load）
+  settleImageBoot()
+}
+const onPmxReady = () => {
+  // 启动加载门：只有当前真的在显示 3D 时才放行（Live2D / 立绘模式下 PMX 是隐藏的）
+  if (!isSpriteMode.value) bootReady()
+}
+const onPmxProgress = (pct) => {
+  if (!isSpriteMode.value) bootProgress(pct)
 }
 // <img> 分支实际显示的图：穿了带立绘的服装就用它，否则用默认形象立绘。
 // ★ 必须带 ?. —— 默认形象时 equippedClothing 是 null，直接取 .gameImg 会让模板报错
@@ -250,6 +350,26 @@ watch(
 // 2D 立绘何时显示：穿的是图片服装（isImageMode），或 3D 模型挂了且当前不是 Live2D 模式
 const showImage = computed(() => isImageMode.value || (pmxFailed.value && !isLive2DMode.value))
 
+// 启动加载门（见 utils/bootGate.js）：三种形象谁在显示就等谁就绪再放行首页
+const onLive2DReady = () => {
+  if (isLive2DMode.value) bootReady()
+}
+const onImgLoaded = () => {
+  if (showImage.value) bootReady()
+}
+const onImgError = () => {
+  // 立绘都加载不出来也必须放行，否则会卡在加载层（总比一直转圈强）
+  if (showImage.value) bootReady()
+}
+// 3D / Live2D 挂掉回退立绘时：图片若早已在缓存里（complete=true）不会再触发 load，这里直接放行
+const settleImageBoot = () => {
+  nextTick(() => {
+    if (!showImage.value) return
+    const img = characterImgRef.value
+    if (img && img.complete) bootReady()
+  })
+}
+
 const saveRenderMode = () => {
   try { localStorage.setItem(RENDER_MODE_KEY, renderMode.value) } catch (e) { /* 隐私模式忽略 */ }
 }
@@ -266,10 +386,15 @@ const onLive2DError = (e) => {
   console.warn('[Home] Live2D 加载失败，已回退到 2D 立绘：', e)
   renderMode.value = 'image'
   saveRenderMode()
+  settleImageBoot() // 启动加载门：回退到立绘后由立绘接管放行
 }
 
 const goIdle = () => {
   router.push({ path: '/idle', query: { autoStart: '1' } })
+}
+
+const goChat = () => {
+  router.push('/chat')
 }
 
 // 主页人物（调整模式下可拖拽移动/缩放；3D 模型与 2D 立绘各存一份到 localStorage）
@@ -467,8 +592,6 @@ watch(displayKey, (now, prev) => {
 
 // 玩家状态：好感度 / 行动点
 const LEVEL_KEY = 'player_level_data'
-const AFFECTION_KEY = 'player_affection'
-const DEFAULT_AFFECTION = 100
 // BASE_ACTION_POINT / ACTION_POINT_PER_LEVEL 统一从 @/config/inventory 导入
 // （原先 App / Chess / GuessWord / Home 各定义一份，改数值时容易漏改 —— 2026-10-09 收敛）
 
@@ -603,6 +726,295 @@ function showBubble(text, duration = 6000) {
     }
   }, TYPE_SPEED_MS)
 }
+// ===== 首页投喂（长按模型 1 秒开启） =====
+// 规则：零食饮品要放到「头部可投喂范围」内；周边好物 / 整活杂货放到模型范围内即可给予。
+const FEED_LONG_PRESS_MS = 1000
+const feedOpen = ref(false)
+const feedLayout = ref(null)
+const feedDrag = ref(null) // { pointerId, item, rule, x, y }
+const feedNear = ref(false)
+const trayEl = ref(null)
+const longPress = reactive({ active: false, x: 0, y: 0 })
+let lpTimer = null
+let lpPointerId = null
+let lpStart = { x: 0, y: 0 }
+let pendingChip = null
+let trayScroll = null
+
+// 可投喂物品 = 仓库里已拥有且规则不为 null 的（服装、纪念装饰不参与）
+const feedItems = computed(() => {
+  const inv = inventoryStore.inventory || {}
+  return ALL_ITEMS
+    .filter((it) => feedRuleOf(it))
+    .map((it) => ({ ...it, count: inv[it.id] || 0 }))
+    .filter((it) => it.count > 0)
+})
+
+const feedHintText = computed(() => {
+  if (feedDrag.value) {
+    return feedDrag.value.rule === 'mouth' ? '把零食放到流萤头边再松手' : '拖到流萤身边松手就好'
+  }
+  return '零食送到流萤头边 · 周边好物放到身边就行'
+})
+
+const feedGhostStyle = computed(() => {
+  const d = feedDrag.value
+  return d ? { left: `${d.x}px`, top: `${d.y}px` } : {}
+})
+
+const pointInRect = (p, r) => !!r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom
+
+// 当前形象（3D / Live2D / 2D 立绘）的屏幕范围 + 头部可投喂范围（圆心 + 半径）
+const getModelLayout = () => {
+  let layout = null
+  if (isLive2DMode.value && live2dRef.value) {
+    const b = live2dRef.value.modelBounds
+    const m = live2dRef.value.mouthScreenPos
+    if (b) {
+      layout = {
+        bounds: b,
+        head: { x: b.left + b.width * 0.5, y: m ? m.y : b.top + b.height * 0.16, r: Math.max(56, b.height * 0.14) },
+      }
+    }
+  }
+  if (!layout && showImage.value && characterImgRef.value) {
+    const r = characterImgRef.value.getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) {
+      layout = {
+        bounds: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+        // 立绘为全身像，头部大约在整图高度 16% 处
+        head: { x: r.left + r.width * 0.5, y: r.top + r.height * 0.16, r: Math.max(52, r.height * 0.11) },
+      }
+    }
+  }
+  if (!layout && pmxRef.value?.getFeedLayout) {
+    layout = pmxRef.value.getFeedLayout()
+  }
+  if (!layout) {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    layout = {
+      bounds: { left: w * 0.22, top: h * 0.04, right: w * 0.78, bottom: h * 0.96, width: w * 0.56, height: h * 0.92 },
+      head: { x: w / 2, y: h * 0.3, r: Math.max(60, h * 0.12) },
+    }
+  }
+  return layout
+}
+
+const isDropHit = (drag, layout) => {
+  if (!drag || !layout) return false
+  if (drag.rule === 'mouth') {
+    const hd = layout.head
+    return !!hd && Math.hypot(drag.x - hd.x, drag.y - hd.y) <= hd.r
+  }
+  return pointInRect({ x: drag.x, y: drag.y }, layout.bounds)
+}
+
+const cancelLongPress = () => {
+  if (lpTimer) {
+    clearTimeout(lpTimer)
+    lpTimer = null
+  }
+  lpPointerId = null
+  longPress.active = false
+}
+
+const openFeed = () => {
+  cancelLongPress()
+  pendingChip = null
+  trayScroll = null
+  feedDrag.value = null
+  feedNear.value = false
+  statsVisible.value = false
+  feedLayout.value = getModelLayout()
+  feedOpen.value = true
+}
+
+const closeFeed = () => {
+  feedOpen.value = false
+  feedDrag.value = null
+  feedNear.value = false
+  pendingChip = null
+  trayScroll = null
+  cancelLongPress()
+}
+
+const goShopFromFeed = () => {
+  closeFeed()
+  router.push('/bag/shop')
+}
+
+const pickFeedReaction = (item) => {
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
+  if (feedRuleOf(item) === 'mouth') {
+    return pick(['谢谢开拓者，很好吃…', '唔…好吃，我还想再要一点', '这个味道，我会记住的。谢谢你，开拓者'])
+  }
+  if ([2, 13, 23, 33, 34, 35].includes(item.id)) {
+    return pick(['……开拓者，你确定这是礼物吗？', '我、我会好好收着的……大概。', '谢谢你？……吧。'])
+  }
+  return pick(['这个我会好好收着的，谢谢你，开拓者', '是给我的吗？谢谢…我很喜欢', '开拓者挑的东西，我都喜欢'])
+}
+
+const consumeFeed = (item) => {
+  // 走 store.useItem：扣库存 + 结算好感 / 行动点 + 任务统计，与仓库「使用」同一条逻辑
+  const ok = inventoryStore.useItem(item.id)
+  if (!ok) return
+  const eff = item.decs2 ? `：${item.decs2}` : ''
+  ElMessage.success(`投喂了「${item.name}」${eff}`)
+  showBubble(pickFeedReaction(item), 5000)
+}
+
+// —— 长按模型 2 秒 ——
+const onFeedPointerDown = (e) => {
+  if (feedOpen.value || adjustMode.value) return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  if (e.target?.closest?.('button, a, input, select, textarea, .model-adjust-panel, .home-fab-group, .launch-fab, .character-stats, .nav-bar, .feed-layer')) return
+  const layout = getModelLayout()
+  if (!pointInRect({ x: e.clientX, y: e.clientY }, layout.bounds)) return
+  cancelLongPress()
+  lpPointerId = e.pointerId
+  lpStart = { x: e.clientX, y: e.clientY }
+  longPress.active = true
+  longPress.x = e.clientX
+  longPress.y = e.clientY
+  lpTimer = setTimeout(() => {
+    lpTimer = null
+    lpPointerId = null
+    longPress.active = false
+    openFeed()
+  }, FEED_LONG_PRESS_MS)
+}
+
+// —— 从托盘中拖出物品 ——
+const beginFeedDrag = (e, pending) => {
+  pendingChip = null
+  feedLayout.value = getModelLayout()
+  feedDrag.value = {
+    pointerId: pending.pointerId,
+    item: pending.item,
+    rule: pending.rule,
+    x: e.clientX,
+    y: e.clientY,
+  }
+  feedNear.value = isDropHit(feedDrag.value, feedLayout.value)
+}
+
+// 托盘空白处（或未落在 chip 上）拖动：横向滚动
+const onTrayPointerDown = (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  trayScroll = {
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startScroll: trayEl.value?.scrollLeft || 0,
+  }
+  if (e.pointerType === 'mouse') e.preventDefault()
+}
+
+const onChipPointerDown = (e, item) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  pendingChip = {
+    pointerId: e.pointerId,
+    pointerType: e.pointerType || 'mouse',
+    item,
+    rule: feedRuleOf(item) || 'model',
+    startX: e.clientX,
+    startY: e.clientY,
+  }
+}
+
+const onTrayWheel = (e) => {
+  const el = trayEl.value
+  if (!el) return
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+  el.scrollLeft += e.deltaY
+  e.preventDefault()
+}
+
+const onFeedPointerMove = (e) => {
+  // 长按中挪动超过阈值 → 取消
+  if (lpPointerId != null && e.pointerId === lpPointerId) {
+    if (Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 12) cancelLongPress()
+  }
+
+  if (pendingChip && e.pointerId === pendingChip.pointerId) {
+    const dx = e.clientX - pendingChip.startX
+    const dy = e.clientY - pendingChip.startY
+    if (pendingChip.pointerType === 'mouse') {
+      if (Math.hypot(dx, dy) < 10) return
+      // 鼠标横拖 → 当滚动条用；其余方向拖出 → 开始拖物品
+      if (dy > -4 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        trayScroll = {
+          pointerId: e.pointerId,
+          startX: pendingChip.startX,
+          startScroll: trayEl.value?.scrollLeft || 0,
+        }
+        pendingChip = null
+        return
+      }
+      beginFeedDrag(e, pendingChip)
+    } else {
+      // 触屏：横向交给浏览器原生 pan-x 滚动，向上拖出才拿起物品
+      if (dy < -14) beginFeedDrag(e, pendingChip)
+      else if (dy > 14) pendingChip = null
+    }
+    return
+  }
+
+  if (trayScroll && e.pointerId === trayScroll.pointerId) {
+    const el = trayEl.value
+    if (el) el.scrollLeft = trayScroll.startScroll - (e.clientX - trayScroll.startX)
+    return
+  }
+
+  if (feedDrag.value && e.pointerId === feedDrag.value.pointerId) {
+    feedDrag.value.x = e.clientX
+    feedDrag.value.y = e.clientY
+    // 拖拽期间模型不动，用拿起时算好的布局判定，避免每帧重算包围盒
+    feedNear.value = isDropHit(feedDrag.value, feedLayout.value)
+  }
+}
+
+const finishFeedDrag = (e) => {
+  const drag = feedDrag.value
+  if (!drag) return
+  if (typeof e?.clientX === 'number') {
+    drag.x = e.clientX
+    drag.y = e.clientY
+  }
+  const layout = getModelLayout()
+  feedLayout.value = layout
+  const hit = isDropHit(drag, layout)
+  feedDrag.value = null
+  feedNear.value = false
+  if (!hit) {
+    if (drag.rule === 'mouth') ElMessage.warning(`「${drag.item.name}」要放到流萤头边才算投喂哦`)
+    else ElMessage.warning(`把「${drag.item.name}」拖到流萤身边再松手`)
+    return
+  }
+  consumeFeed(drag.item)
+}
+
+const onFeedPointerUp = (e) => {
+  if (lpPointerId != null && e.pointerId === lpPointerId) cancelLongPress()
+  if (pendingChip && e.pointerId === pendingChip.pointerId) pendingChip = null
+  if (trayScroll && e.pointerId === trayScroll.pointerId) trayScroll = null
+  if (feedDrag.value && e.pointerId === feedDrag.value.pointerId) finishFeedDrag(e)
+}
+
+const onFeedPointerCancel = (e) => {
+  if (lpPointerId != null && e.pointerId === lpPointerId) cancelLongPress()
+  if (pendingChip && e.pointerId === pendingChip.pointerId) pendingChip = null
+  if (trayScroll && e.pointerId === trayScroll.pointerId) trayScroll = null
+  if (feedDrag.value && e.pointerId === feedDrag.value.pointerId) {
+    feedDrag.value = null
+    feedNear.value = false
+  }
+}
+
+const onFeedViewportResize = () => {
+  if (feedOpen.value) feedLayout.value = getModelLayout()
+}
+
 // 好感度阶段：跨入新区间时显示台词
 let lastAffectionStage = -1
 watch(affection, (v) => {
@@ -614,33 +1026,10 @@ watch(affection, (v) => {
   lastAffectionStage = newStage
 })
 
-// 情绪表情：AI 聊天广播情绪 → 驱动 3D 模型表情（PMXCharacter.setEmotion）
-// duration=0 表示聊天途中不恢复默认，保持当前表情状态，直到下次情绪变化或关闭聊天
-const onModelEmotion = (e) => {
-  const key = e?.detail?.emotion
-  if (key) pmxRef.value?.setEmotion?.(key, 0)
-}
-
 // 悬浮入口反馈
 const onHoverGameEntry = () => showBubble(getHoverGreeting('gameEntry'))
 const onHoverIdle = () => showBubble(getHoverGreeting('idle'))
 const onHoverLaunchGame = () => showBubble(getHoverGreeting('launchGame'))
-
-// AI 对话（右侧抽屉）
-const showChat = ref(false)
-// 聊天抽屉关闭时立即触发长期记忆整理（短对话也录入记忆卡）
-const chatDialogRef = ref(null)
-watch(showChat, (open) => {
-  if (open) {
-    // 进入聊天：取消面部跟随鼠标，看向屏幕正前方
-    pmxRef.value?.setLookForward?.(true)
-  } else {
-    chatDialogRef.value?.onDrawerClosed?.()
-    // 关闭聊天：恢复面部跟随鼠标 + 恢复默认表情
-    pmxRef.value?.setLookForward?.(false)
-    pmxRef.value?.clearEmotion?.()
-  }
-})
 
 const loadPlayerStats = () => {
   // 等级（与 notify 页面共享 localStorage，升级后回首页刷新）
@@ -716,6 +1105,12 @@ onMounted(() => {
   window.addEventListener('touchmove', onStatsTouchMove, { passive: true })
   window.addEventListener('touchend', onStatsTouchEnd, { passive: true })
   window.addEventListener('touchcancel', onStatsTouchEnd, { passive: true })
+  // 投喂交互：长按模型 2 秒 / 托盘拖动 / 拖拽投喂
+  window.addEventListener('pointerdown', onFeedPointerDown)
+  window.addEventListener('pointermove', onFeedPointerMove)
+  window.addEventListener('pointerup', onFeedPointerUp)
+  window.addEventListener('pointercancel', onFeedPointerCancel)
+  window.addEventListener('resize', onFeedViewportResize)
   const saved = localStorage.getItem(GAME_PATH_KEY)
   if (saved) gamePath.value = saved
   // 问候气泡触发：优先签到反馈，其次每日登录问候
@@ -738,9 +1133,6 @@ onMounted(() => {
   // 19:00 ~ 次日 06:00 切到 bg_new2.jpg（夜间背景），白天恢复原配置
   bgStore.applyHomeDayNight()
   homeNightTimer = setInterval(() => bgStore.applyHomeDayNight(), 60000)
-
-  // 情绪表情：监听 AI 聊天广播（ChatDialog dispatch 'model-emotion'），驱动 3D 模型表情
-  window.addEventListener('model-emotion', onModelEmotion)
 })
 
 // keep-alive 缓存：控制 PMXCharacter 渲染/追踪
@@ -757,13 +1149,13 @@ onActivated(() => {
 
 onDeactivated(() => {
   pageActive.value = false
+  closeFeed()
 })
 
 onBeforeUnmount(() => {
   if (bubbleTimer) clearTimeout(bubbleTimer)
   if (typeTimer) clearInterval(typeTimer)
   if (homeNightTimer) clearInterval(homeNightTimer)
-  window.removeEventListener('model-emotion', onModelEmotion)
   window.removeEventListener('mousedown', onStatsMouseDown)
   window.removeEventListener('mouseup', onStatsMouseUp)
   window.removeEventListener('blur', onStatsBlur)
@@ -771,6 +1163,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('touchmove', onStatsTouchMove)
   window.removeEventListener('touchend', onStatsTouchEnd)
   window.removeEventListener('touchcancel', onStatsTouchEnd)
+  window.removeEventListener('pointerdown', onFeedPointerDown)
+  window.removeEventListener('pointermove', onFeedPointerMove)
+  window.removeEventListener('pointerup', onFeedPointerUp)
+  window.removeEventListener('pointercancel', onFeedPointerCancel)
+  window.removeEventListener('resize', onFeedViewportResize)
+  closeFeed()
   cancelStatsPress()
   window.removeEventListener('pointerdown', onImgPointerDown)
   window.removeEventListener('pointermove', onImgPointerMove)
@@ -780,18 +1178,3 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped src="@/assets/styles/Home.css"></style>
-
-<!-- 覆盖 Element Plus drawer 默认白色背景，让背后角色可见 -->
-<style>
-.chat-drawer.el-drawer {
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.chat-drawer.el-drawer .el-drawer__body {
-  background: transparent !important;
-  padding: 0;
-}
-/* 移动端抽屉高度统一在 assets/styles/main.css 的 `.el-drawer.btt` 里控制
-   （用 dvh 而非 vh，能跟随地址栏伸缩）。此处不要再写一遍，否则两个 !important
-   互相覆盖，反而把 dvh 换回了会跳变的 vh。 */
-</style>

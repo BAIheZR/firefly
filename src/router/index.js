@@ -10,6 +10,12 @@ const routes = [
   },
 
   {
+    path: '/chat',
+    name: 'Chat',
+    component: () => import('@/views/Chat.vue')
+  },
+
+  {
     path: '/set',
     name: 'Set',
     component: () => import('@/views/set.vue')
@@ -70,10 +76,10 @@ const routes = [
     meta: { landscape: true, landscapeTitle: '猜词' }
   },
   {
-    path: '/werewolf',
-    name: 'Werewolf',
-    component: () => import('@/views/Werewolf.vue'),
-    meta: { landscape: true, landscapeTitle: '萤火夜话' }
+    path: '/firefly-spark',
+    name: 'FireflySpark',
+    component: () => import('@/views/FireflySpark.vue'),
+    meta: { landscape: true, landscapeTitle: '萤火火花' }
   },
   {
     path: '/multiplayer',

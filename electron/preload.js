@@ -49,6 +49,55 @@ const electronAPI = {
 
   // AI 对话
   aiChat: (config, messages) => ipcRenderer.invoke('ai:chat', { config, messages }),
+  // 本地离线推理（关闭「使用 API Key」后对话 + 每日图片小故事）
+  localChat: (messages) => ipcRenderer.invoke('local:chat', { messages }),
+  localStatus: () => ipcRenderer.invoke('local:status'),
+  recognizedPaths: () => ipcRenderer.invoke('local:recognized-paths'),
+  // 本机查找相关萤宝图片 + 人工确认
+  chooseFolders: () => ipcRenderer.invoke('local:choose-folders'),
+  scanStart: (roots) => ipcRenderer.invoke('local:scan-start', { roots }),
+  scanStop: () => ipcRenderer.invoke('local:scan-stop'),
+  scanStatus: () => ipcRenderer.invoke('local:scan-status'),
+  scanSettings: () => ipcRenderer.invoke('local:scan-settings'),
+  scanSetWorkers: (workers) => ipcRenderer.invoke('local:scan-set-workers', { workers }),
+  imageThumb: (imagePath) => ipcRenderer.invoke('local:image-thumb', { imagePath }),
+  confirmImage: (imagePath, positive) => ipcRenderer.invoke('local:confirm-image', { imagePath, positive }),
+  confirmAll: () => ipcRenderer.invoke('local:confirm-all'),
+  onScanProgress: (cb) => {
+    const listener = (_event, state) => { try { cb(state) } catch (_) {} }
+    ipcRenderer.on('local:scan-progress', listener)
+    return () => ipcRenderer.removeListener('local:scan-progress', listener)
+  },
+  pickDailyStoryImage: (dateKey, usedPaths = []) => ipcRenderer.invoke('local:pick-story-image', { dateKey, usedPaths }),
+  dailyStory: (imagePath) => ipcRenderer.invoke('local:daily-story', { imagePath }),
+  onDailyStoryProgress: (cb) => {
+    const listener = (_event, text) => { try { cb(text) } catch (_) {} }
+    ipcRenderer.on('local:story-progress', listener)
+    return () => ipcRenderer.removeListener('local:story-progress', listener)
+  },
+
+  // Java 运行环境（检测 / 手动指定 / 自动下载）
+  javaDetect: (opts) => ipcRenderer.invoke('java:detect', opts),
+  javaChoosePath: () => ipcRenderer.invoke('java:choose-path'),
+  javaSetPath: (javaPath) => ipcRenderer.invoke('java:set-path', javaPath),
+  javaReset: () => ipcRenderer.invoke('java:reset'),
+  javaDownload: () => ipcRenderer.invoke('java:download'),
+  javaDownloadStatus: () => ipcRenderer.invoke('java:download-status'),
+  javaCancelDownload: () => ipcRenderer.invoke('java:cancel-download'),
+  javaInfo: () => ipcRenderer.invoke('java:info'),
+  onJavaDownloadProgress: (cb) => {
+    const listener = (_event, state) => { try { cb(state) } catch (_) {} }
+    ipcRenderer.on('java:download-progress', listener)
+    return () => ipcRenderer.removeListener('java:download-progress', listener)
+  },
+
+  // 模型下载 · 电脑配置检测（Java ModelAdvisor 预留接口）
+  modelAdvisorAdvise: () => ipcRenderer.invoke('model-advisor:advise'),
+  modelAdvisorDownload: (modelId) => ipcRenderer.invoke('model-advisor:download', { modelId }),
+  modelAdvisorStatus: () => ipcRenderer.invoke('model-advisor:status'),
+  modelAdvisorCancel: () => ipcRenderer.invoke('model-advisor:cancel'),
+  modelAdvisorClean: () => ipcRenderer.invoke('model-advisor:clean'),
+  modelAdvisorOpenDir: () => ipcRenderer.invoke('model-advisor:open-dir'),
 
   // 多人联机（房主模式）
   mpCreateRoom: (capacity, password) => ipcRenderer.invoke('mp:create-room', { capacity, password }),

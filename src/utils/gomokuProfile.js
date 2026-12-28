@@ -5,7 +5,7 @@ const VERSION = 1
 // 趋势只看最近 12 局；太远古的战绩不该影响现在
 const RECENT_MAX = 12
 // 至少要打过这么多局，才谈得上「了解你」（少于这个数一律不调整，避免开局就乱变）
-export const MIN_GAMES_FOR_ADAPT = 3
+const MIN_GAMES_FOR_ADAPT = 3
 // 同一首手出现这么多次，才算「惯用开局」
 const HABIT_MIN_COUNT = 3
 // 方向偏好要占这么多比例才算「主导方向」
@@ -13,7 +13,7 @@ const HABIT_DIR_RATIO = 0.5
 // 双威胁取胜达到这么多次 → 画像里标记「此人会用组合威胁」
 const DOUBLE_THREAT_ALERT = 2
 
-export function emptyProfile() {
+function emptyProfile() {
   return {
     version: VERSION,
     games: 0,
@@ -64,7 +64,7 @@ export function loadProfile() {
   }
 }
 
-export function saveProfile(profile) {
+function saveProfile(profile) {
   if (!profile) return
   try {
     localStorage.setItem(
@@ -169,20 +169,28 @@ function buildHabit(profile) {
   return { r, c, count, dir }
 }
 
-//  给界面看的简短描述 
+// 当前连胜：最近战绩末尾连续「玩家获胜」的局数（供页面判断是否给 AI 加压）
+export function currentWinStreak(profile) {
+  const recent = Array.isArray(profile?.results) ? profile.results : []
+  let n = 0
+  for (let i = recent.length - 1; i >= 0 && recent[i] === 'human'; i--) n++
+  return n
+}
+
+//  给界面看的简短描述（腹黑挑衅版）
 export function describeProfile(profile) {
   const a = analyzeProfile(profile)
   if (!a.ready) {
     const n = toNum(profile?.games)
-    return `AI 正在观察你（已对局 ${n}/${MIN_GAMES_FOR_ADAPT}）`
+    return `萤宝正在观察你（已对局 ${n}/${MIN_GAMES_FOR_ADAPT}）……你的走法会被记住哦`
   }
   const parts = [`最近胜率 ${Math.round(a.humanRate * 100)}%`]
-  if (a.tierShift > 0) parts.push('AI 已加强')
-  else if (a.tierShift < 0) parts.push('AI 已收手')
+  if (a.tierShift > 0) parts.push('萤宝认真了（AI 已加强）')
+  else if (a.tierShift < 0) parts.push('萤宝放水中（AI 已收手）')
   else parts.push('强度持平')
   if (a.habit) {
-    parts.push(`记住你的惯用开局 (${a.habit.r + 1},${a.habit.c + 1})`)
-    if (a.habit.dir >= 0) parts.push(`方向:${['横', '竖', '斜\\', '斜/'][a.habit.dir]}`)
+    parts.push(`已摸清你的惯用开局 (${a.habit.r + 1},${a.habit.c + 1})`)
+    if (a.habit.dir >= 0) parts.push(`主攻方向:${['横', '竖', '斜\\', '斜/'][a.habit.dir]}`)
   }
   if (a.comboAware) parts.push('已提防你的组合威胁')
   return parts.join(' · ')

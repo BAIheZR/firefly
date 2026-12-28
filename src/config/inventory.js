@@ -1,15 +1,15 @@
 import { defineStore } from "pinia";
 import { useGoldStore } from "./gold";
 import { useTasksStore } from "./tasks";
-import xmdgj from "@/images/xmdgj.png";
-import trash from "@/images/trash.png";
-import xq from "@/images/xq.png";
-import spark_doll from "@/images/spark_doll.png";
-import spark_dollTwo from "@/images/spark_dollTwo.png";
-import Clock_Kid_Decoration from "@/images/Clock_Kid_Decoration.png";
-import firefly_one from "@/images/firefly_one.png";
-import zxyhzy from "@/images/zxyhzy.png";
-import xbd from "@/images/xbd.png";
+import xmdgj from "@/images/item/xmdgj.png";
+import trash from "@/images/item/trash.png";
+import xq from "@/images/item/xq.png";
+import spark_doll from "@/images/item/spark_doll.png";
+import spark_dollTwo from "@/images/item/spark_dollTwo.png";
+import Clock_Kid_Decoration from "@/images/item/Clock_Kid_Decoration.png";
+import firefly_one from "@/images/item/firefly_one.png";
+import zxyhzy from "@/images/item/zxyhzy.png";
+import xbd from "@/images/item/xbd.png";
 import Robin from "@/images/item/Robin.png";
 import coffee from "@/images/item/coffee.png";
 import suled from "@/images/item/suled.png";
@@ -23,6 +23,28 @@ import model_2 from "@/images/item/model_2.png";
 import model_3 from "@/images/item/model_3.png";
 import model_4 from "@/images/item/medel_4.png";
 import model_samu from "@/images/item/medel_samu.png";
+// 新增商品（匹诺康尼 / 流萤主题，图标取自崩坏：星穹铁道 BWIKI）
+import cake_starry from "@/images/item/cake_starry.png";
+import dream_ticket from "@/images/item/dream_ticket.png";
+import zero_sundae from "@/images/item/zero_sundae.png";
+import clock_pizza from "@/images/item/clock_pizza.png";
+import trash_dignity from "@/images/item/trash_dignity.png";
+import gooddream_soda from "@/images/item/gooddream_soda.png";
+import model_dongdong from "@/images/item/model_dongdong.png";
+import model_lighthouse from "@/images/item/model_lighthouse.png";
+// 新增商品（图标取自崩坏：星穹铁道 BWIKI）
+import golden_honey_cake from "@/images/item/golden_honey_cake.png";
+import bread_soda from "@/images/item/bread_soda.png";
+import spicy_sausage from "@/images/item/spicy_sausage.png";
+import gold_badge from "@/images/item/gold_badge.png";
+import fan_gift from "@/images/item/fan_gift.png";
+import folded_photo from "@/images/item/folded_photo.png";
+import trash_soda from "@/images/item/trash_soda.png";
+import newspaper from "@/images/item/newspaper.png";
+import red_soil_feed from "@/images/item/red_soil_feed.png";
+import old_bell from "@/images/item/old_bell.png";
+import fire_bell from "@/images/item/fire_bell.png";
+import sun_candle from "@/images/item/sun_candle.png";
 // 主页人物立绘
 import fireflySpring from "@/images/game/firefly_spring.png";
 import smallBd from "@/images/game/small_loli.png";
@@ -54,6 +76,38 @@ export const ALL_ITEMS =[
     {id:17,name:'流萤猫猫糕',desc:'猫猫糕也有啊？买回去萤宝一定很喜欢吧？',price:10000,icon: model_4, category: 'item',tag:'decorations',allowedBuffTypes:['luck','ap'],affection:0,actionPoint:0,decs2:"提供行动点，运气值随机加成"},
     {id:18,name:'萨姆模型',desc:'1:72的萨姆模型，这么精致，买回去流萤会怎么说呢？',price:12000,icon: model_samu, category: 'item',tag:'decorations',allowedBuffTypes:['ap','affection'],affection:0,actionPoint:0,decs2:"提供好感度，行动点随机加成"},
 
+    // 新增一般商品（匹诺康尼 / 梦境主题）
+    {id:19,name:'切片蛋糕「仰望星空」',desc:'据说吃了能看见星空。流萤咬了一口，认真地说：我看见奶油了（确实看到了）。',price:900,icon: cake_starry, category: 'item',decs2:"+60好感度,+25行动点",affection:60,actionPoint:25},
+    {id:20,name:'美梦镭射票',desc:'匹诺康尼限定镭射票，据说是通往美梦的门票。检票员是只折纸小鸟，票根概不退换（bushi）',price:1000,icon: dream_ticket, category: 'item',decs2:"+160好感度",affection:160,actionPoint:0},
+    {id:21,name:'百层圣代（零卡）',desc:'整整一百层，标签上写着零卡。谁数的、谁测的都别问，问就是匹诺康尼科技。',price:400,icon: zero_sundae, category: 'item',decs2:"+20好感度,+35行动点",affection:20,actionPoint:35},
+    {id:22,name:'钟表披萨（单片）',desc:'钟表小子亲手（？）转出来的披萨，每一口都准时抵达胃里。单片不配送，整张吃不完。',price:650,icon: clock_pizza, category: 'item',decs2:"+45好感度,+20行动点",affection:45,actionPoint:20},
+    {id:23,name:'垃圾桶的尊严',desc:'把它摆上桌，它就不再是垃圾了。流萤郑重宣布：今后谁也不许往这里扔垃圾袋！（垃圾袋：？）',price:300,icon: trash_dignity, category: 'item',decs2:"+80好感度,-10行动点",affection:80,actionPoint:-10},
+    {id:24,name:'好梦气泡饮',desc:'喝一口就想睡，醒来发现已经睡了八小时——赚了，今天也是好梦。',price:250,icon: gooddream_soda, category: 'item',decs2:"+10好感度,+20行动点",affection:10,actionPoint:20},
+
+    // 新增装饰品
+    {id:25,name:'「洞洞机」1:1仿真模型',desc:'1:1 还原的洞洞机模型，摆在房间相当气派。别问能不能真的打洞，问就是观赏用（bushi）',price:9000,icon: model_dongdong, category: 'item',tag:'decorations',allowedBuffTypes:['luck','ap'],affection:0,actionPoint:0,decs2:"提供行动点，运气值随机加成"},
+    {id:26,name:'「灯塔」关节可动模型',desc:'关节可动的灯塔模型，放桌上一转就是一下午。流萤说，它像在给谁照亮回家的路。',price:8500,icon: model_lighthouse, category: 'item',tag:'decorations',allowedBuffTypes:['affection','luck'],affection:0,actionPoint:0,decs2:"提供好感度，运气值随机加成"},
+
+    // 新增：零食饮品（食物 / 饮料，投喂要放到流萤头边）
+    {id:27,name:'黄金蜜饼',desc:'奥赫玛限定的甜煎饼，最近火得连万敌都出来站台了。',price:950,icon: golden_honey_cake, category: 'item',decs2:"+70好感度,+25行动点",affection:70,actionPoint:25},
+    {id:28,name:'吉姆•罗杰面包味汽水',desc:'面包味的汽水，喝一口就开始怀疑自己到底饿不饿。',price:320,icon: bread_soda, category: 'item',decs2:"+15好感度,+40行动点",affection:15,actionPoint:40},
+    {id:29,name:'加钠润嘴烤肠',desc:'一根烤肠，一份咸到让人瞬间清醒的友情。',price:480,icon: spicy_sausage, category: 'item',decs2:"+35好感度,+30行动点",affection:35,actionPoint:30},
+
+    // 新增：周边好物（小纪念品，放到流萤身边就行）
+    {id:30,name:'金色徽章',desc:'一枚象征公正的徽章，别乱戴，容易被人当成药王秘传。',price:1100,icon: gold_badge, category: 'item',decs2:"+120好感度",affection:120,actionPoint:0},
+    {id:31,name:'粉丝寄来的礼物',desc:'不知道哪位粉丝寄的，包装很认真，拆开全是心意（和一点灰）。',price:880,icon: fan_gift, category: 'item',decs2:"+90好感度,+15行动点",affection:90,actionPoint:15},
+    {id:32,name:'叠好的照片',desc:'照片叠得整整齐齐，像是有人反复拿出来看过很多遍。',price:1300,icon: folded_photo, category: 'item',decs2:"+140好感度",affection:140,actionPoint:0},
+
+    // 新增：整活杂货（这真的是能送人的东西吗？）
+    {id:33,name:'垃圾气泡水',desc:'从垃圾桶里捞出来的气泡水，气泡确实还挺足的。',price:30,icon: trash_soda, category: 'item',decs2:"-40好感度,+45行动点",affection:-40,actionPoint:45},
+    {id:34,name:'报纸',desc:'今天的报纸，头条写着「开拓者又在商店买垃圾」。',price:40,icon: newspaper, category: 'item',decs2:"+5好感度,+20行动点",affection:5,actionPoint:20},
+    {id:35,name:'红土饲料',desc:'红土特产饲料，流萤看了沉默，萨姆看了想加餐。',price:60,icon: red_soil_feed, category: 'item',decs2:"-20好感度,+50行动点",affection:-20,actionPoint:50},
+
+    // 新增：纪念装饰（永久加成，非消耗品）
+    {id:36,name:'古旧的铃铛',desc:'摇起来叮当响，据说能召回走丢的好运（和走丢的开拓者）。',price:9200,icon: old_bell, category: 'item',tag:'decorations',allowedBuffTypes:['affection','luck'],affection:0,actionPoint:0,decs2:"提供好感度，运气值随机加成"},
+    {id:37,name:'同心火铃',desc:'十王司的驱魔道具，铃声一响，岁阳和坏心情一起退散。',price:10500,icon: fire_bell, category: 'item',tag:'decorations',allowedBuffTypes:['ap','luck'],affection:0,actionPoint:0,decs2:"提供行动点，运气值随机加成"},
+    {id:38,name:'岁阳•宝烛',desc:'点起来很长寿的宝烛，摆在桌上像一颗小小的太阳。',price:11500,icon: sun_candle, category: 'item',tag:'decorations',allowedBuffTypes:['affection','gold'],affection:0,actionPoint:0,decs2:"提供好感度，金币获取随机加成"},
+
     // 服装
     {id:101,name:'流萤&春日手信',desc:'据说很多人都喜欢这个服装',price:12000,icon: firefly_one, category: 'clothing', gameImg: fireflySpring},
     {id:102,name:'流萤&小不点',desc:'萝莉控？死刑o((>ω< ))o!',price:12000,icon: xbd, category: 'clothing', gameImg: smallBd},
@@ -61,6 +115,9 @@ export const ALL_ITEMS =[
     {id:104,name:'流萤&战斗服',desc:'老兵烧烤？',price:12000,icon: 'fa-solid fa-bread-slice', category: 'clothing',gameImg: fireflyWar},
 
 ]
+// 行动点上限修复的一次性迁移标记（每档一次）：旧版本喂食会把「+行动点」错记进上限，
+// 迁移时把被撑起来的上限收回基础值（详见 loadData 内注释）。
+const AP_CAP_FIX_KEY = 'player_ap_cap_fix_v1'
 // 好感度上升跨阶段时把新阶段写入长期记忆的「关系历程」；只记上升（掉档不回删里程碑）
 function recordAffectionMilestones(prev, next) {
   try {
@@ -84,9 +141,10 @@ export const useInventoryStore = defineStore('inventory', {
     equippedClothingId: null,
     // 玩家好感度（默认 100，无上限，下限 0）
     affection: 100,
-    // 行动点加成（使用物品累计，显示时与等级基础值相加）
+    // 行动点永久上限加成（属于「上限」的一部分；目前没有玩法发放，恒为 0。
+    // ★ 喂食/使用食物加的「+行动点」是当前余额，不能再加到这里 —— 见 addActionPoint）
     actionBonus: 0,
-    // 行动点恢复累计（每 3 分钟自动恢复，享受「行动点恢复」加成倍率）
+    // 行动点余额（相对上限的差额，≤0；每 3 分钟自动恢复 +1 向 0 靠拢，享受「行动点恢复」加成倍率）
     actionRecover: 0,
   }),
 
@@ -220,6 +278,22 @@ export const useInventoryStore = defineStore('inventory', {
           if (typeof v === 'number') this.actionRecover = v
         } catch (e) {}
       }
+      // == 旧存档修正：喂食/使用「+行动点」的物品时，旧代码把数值加进了 actionBonus（永久上限），
+      //    导致行动点上限被食品越喂越高（2026-12-24 修）。这里一次性收回：
+      //    上限恢复为基础值(50+等级×10)，当前行动点按原值夹到 [0, 基础上限]，用 actionRecover 记账。
+      if (!localStorage.getItem(AP_CAP_FIX_KEY)) {
+        const oldBonus = Number(this.actionBonus) || 0
+        if (oldBonus !== 0) {
+          const cap = getBaseActionCap()
+          const current = cap + oldBonus + (Number(this.actionRecover) || 0)
+          const fixed = Math.max(0, Math.min(cap, current))
+          this.actionBonus = 0
+          this.actionRecover = fixed - cap
+          localStorage.setItem('player_action_bonus', '0')
+          localStorage.setItem('player_action_recover', String(this.actionRecover))
+        }
+        localStorage.setItem(AP_CAP_FIX_KEY, '1')
+      }
       // 首次运行或加载失败，会自动用 state 默认值，并保存一次
       this.saveData()
     },
@@ -330,7 +404,6 @@ export const useInventoryStore = defineStore('inventory', {
       // 同步收集类统计
       tasksStore.loadData()
       this._syncCollectStats(tasksStore)
-      console.log(`使用了商品 ${itemId}`)
       return true
     },
 
@@ -344,11 +417,24 @@ export const useInventoryStore = defineStore('inventory', {
       // 结果就是玩家花钱买的加成只对挂机/签到生效、对用物品无效（2026-10-08 修）。
       // changeAffection 内部已处理：只对正数乘倍率、clamp 到 [-999, 2000]、写盘、记跨档里程碑。
       if (aff !== 0) changeAffection(aff)
-      // 行动点加成
-      if (ap !== 0) {
-        this.actionBonus = this.actionBonus + ap
-        localStorage.setItem('player_action_bonus', String(this.actionBonus))
-      }
+      // 行动点：加到「当前余额」（actionRecover），不是加「上限」（actionBonus）。
+      // 旧写法把 ap 加进 actionBonus，结果每喂一份加行动点的食物，行动点上限也跟着涨（2026-12-24 修）。
+      if (ap !== 0) this.addActionPoint(ap)
+    },
+
+    // 增减当前行动点（食物/物品的 ±行动点）：只动余额，不动上限；
+    // 结果夹在 [0, 上限] 内 —— 已满时再喂不会溢出，扣减也不会跌破 0。
+    addActionPoint(delta) {
+      const d = Number(delta) || 0
+      if (d === 0) return
+      const cap = getBaseActionCap()
+      const bonus = this.actionBonus || 0
+      const maxAction = cap + bonus
+      const current = maxAction + (this.actionRecover || 0)
+      const next = Math.max(0, Math.min(maxAction, current + d))
+      this.actionRecover = next - maxAction
+      localStorage.setItem('player_action_recover', String(this.actionRecover))
+      this.saveData()
     },
 
     // 内部：解析字段，数值直接返回，数组在 [min,max] 范围内随机整数
@@ -373,43 +459,21 @@ export const useInventoryStore = defineStore('inventory', {
       this.saveData()
     },
 
-    // 消耗行动点（用于开局等）：先扣恢复，再扣物品加成；若仍不够失败
+    // 消耗行动点（用于开局等）：只扣「当前余额」(actionRecover)，绝不动上限 (actionBonus)
     // 当前行动点 = 基础上限(cap) + actionBonus + actionRecover
     spendActionPoint(amount) {
       if (typeof amount !== 'number' || amount <= 0) return { success: false, msg: '消耗数量无效' }
-      const cap = (() => {
-        let level = 0
-        try {
-          const p = JSON.parse(localStorage.getItem('player_level_data') || '{}')
-          if (typeof p.level === 'number') level = p.level
-        } catch (e) {}
-        return 50 + level * 10
-      })()
+      const cap = getBaseActionCap()
       const bonus = this.actionBonus || 0
       const recover = this.actionRecover || 0
-      const total = cap + bonus + recover
+      const maxAction = cap + bonus
+      const total = maxAction + recover
       if (total < amount) {
         return { success: false, msg: `行动点不足（需 ${amount}，当前 ${total}）` }
       }
-      let remain = amount
-      // 1) 扣恢复累计（可扣到负数，不会破显示基础部分）
-      if (remain > 0 && recover > 0) {
-        const take = Math.min(remain, recover)
-        this.actionRecover -= take
-        remain -= take
-      }
-      // 2) 扣物品加成（允许把 actionBonus 扣到 0 或负数，它本身就是相对基础的"加/减"）
-      if (remain > 0) {
-        const take = Math.min(remain, Math.max(0, bonus))
-        this.actionBonus -= take
-        remain -= take
-      }
-      // 3) 剩余部分用"恢复负数"记账（不会让显示跌破 0 只是 actionRecover 变负）
-      if (remain > 0) {
-        this.actionRecover = (this.actionRecover || 0) - remain
-      }
+      // 只用「恢复余额」记账（可扣到负数，不会跌破 0：total ≥ amount 已保证 recover - amount ≥ -maxAction）
+      this.actionRecover = Math.max(-maxAction, recover - amount)
       localStorage.setItem('player_action_recover', String(this.actionRecover || 0))
-      localStorage.setItem('player_action_bonus', String(this.actionBonus || 0))
       this.saveData()
       return { success: true, msg: `消耗 ${amount} 行动点` }
     },
@@ -473,11 +537,12 @@ export const getBuffMultiplier = (typeKey) => {
 // 修改玩家好感度（下限 -999、上限 2000；正向增长享受「好感度增长」加成倍率），返回最新好感度。
 // ★ 这是好感度唯一的写入入口 —— 任何新增来源都必须调它，别自己改 store.affection，
 //   否则会漏掉倍率 / clamp / 跨档里程碑这三件事（用物品那条路就是这么漏的，2026-10-08 修）。
-export const changeAffection = (amount) => {
+// skipBuff=true 时跳过「好感度增长」倍率（兑换码奖励等固定值场景用），默认 false 不影响原有调用
+export const changeAffection = (amount, skipBuff = false) => {
   const store = useInventoryStore()
   if (typeof amount !== 'number' || amount === 0) return store.affection
   let delta = amount
-  if (amount > 0) delta = Math.round(amount * getBuffMultiplier('affection'))
+  if (amount > 0 && !skipBuff) delta = Math.round(amount * getBuffMultiplier('affection'))
   const prevAff = store.affection
   store.affection = clampAffection(store.affection + delta)
   localStorage.setItem('player_affection', String(store.affection))
@@ -504,7 +569,8 @@ export const getCurrentAffection = () => useInventoryStore().affection
 //  行动点口径（单一来源） 
 //   当前行动点 = 基础上限(cap) + actionBonus + actionRecover
 //   上限        = 基础上限(cap) + actionBonus
-//   （actionBonus 是买来的永久上限扩展；actionRecover 是消耗后待恢复的余额，可为负）
+//   （actionBonus 是永久上限扩展，目前无玩法发放、恒为 0；actionRecover 是相对上限的余额，≤0 可为负）
+//   ★ 食物/物品的 ±行动点只走 addActionPoint() 写 actionRecover，绝不能动 actionBonus（那会改上限）。
 //
 // 原先「等级 → 基础上限」这段在 App.vue / Chess.vue / GuessWord.vue / inventory.js
 // 各抄了一份，连 BASE_ACTION_POINT / ACTION_POINT_PER_LEVEL 都各定义一遍 ——
@@ -514,7 +580,7 @@ export const BASE_ACTION_POINT = 50
 export const ACTION_POINT_PER_LEVEL = 10
 
 // 玩家等级（存档损坏 / 字段异常一律按 0 级）
-export function getPlayerLevel() {
+function getPlayerLevel() {
   let level = 0
   try {
     const p = JSON.parse(localStorage.getItem(LEVEL_KEY) || '{}')

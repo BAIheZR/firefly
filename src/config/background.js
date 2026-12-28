@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 // 导入预设背景图
-import bgAlt from "@/images/bg2.png";
-import bgNew2 from "@/images/bg_new2.jpg";
+import bgAlt from "@/images/background/bg2.png";
+import bgNew2 from "@/images/background/bg_new2.jpg";
 
 const BG_KEY = "user_background_data";
 

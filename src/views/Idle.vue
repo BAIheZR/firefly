@@ -1,5 +1,7 @@
 <template>
-  <div class="idle-page">
+  <div class="idle-page" :class="{ 'idle-bg-active': homeBgVisible }">
+    <!-- 与主页共用同一套首页背景配置：夜间会自动读到 bg_new2.jpg -->
+    <div v-if="homeBgVisible" class="idle-bg-overlay" :style="homeBgStyle"></div>
     <NavBar />
     <div class="idle-body">
       <div class="idle-card">
@@ -78,6 +80,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
 import { useGoldStore } from '@/config/gold'
+import { useBackgroundStore } from '@/config/background'
 import { getBuffMultiplier } from '@/config/inventory'
 import idleImg1 from '@/images/ldle/1.png'
 import idleImg2 from '@/images/ldle/2.png'
@@ -91,6 +94,19 @@ const idleImages = [idleImg1, idleImg2, idleImg3, idleImg4, idleImg5]
 const route = useRoute()
 const router = useRouter()
 const goldStore = useGoldStore()
+const bgStore = useBackgroundStore()
+
+// 挂机页直接使用主页专属背景配置（含昼夜自动切换结果）
+const homeBgVisible = computed(() => !!bgStore.homeBackgroundImage)
+const homeBgStyle = computed(() => {
+  const img = bgStore.homeBackgroundImage
+  if (!img) return {}
+  return {
+    backgroundImage: `url(${img})`,
+    opacity: bgStore.homeBgOpacity,
+  }
+})
+let homeNightTimer = null
 
 const IDLE_KEY = 'idle_game_state'
 // 每 5 秒产出 1 金币（不在 UI 上显示每秒速率）
@@ -231,6 +247,9 @@ const onBeforeUnload = () => {
 onMounted(() => {
   goldStore.loadData()
   loadState()
+  // 直接进入挂机页时也要同步主页的昼夜背景（19:00 ~ 次日 06:00 为夜间）
+  bgStore.applyHomeDayNight()
+  homeNightTimer = setInterval(() => bgStore.applyHomeDayNight(), 60000)
   window.addEventListener('beforeunload', onBeforeUnload)
   // 从 Home 点击「挂机时间」按钮跳转过来时，带 autoStart=1，自动开始挂机
   if (route.query.autoStart === '1') {
@@ -242,6 +261,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (isRunning.value) stopIdle()
+  if (homeNightTimer) {
+    clearInterval(homeNightTimer)
+    homeNightTimer = null
+  }
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 </script>

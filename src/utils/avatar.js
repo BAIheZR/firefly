@@ -1,8 +1,8 @@
 // 头像压缩：本地存的是 200×200 PNG 的 data URL（动辄上百 KB），
-// 而狼人杀座位上只显示 38px —— 把原图随快照下发会把联机直接打爆。
+// 而联机座位上只显示 38px —— 把原图随快照下发会把联机直接打爆。
 // 这里统一按短边居中裁成正方形后缩到 96×96 的 JPEG（约 3~6KB），够 2 倍屏显示。
-export const AVATAR_SIZE = 96
-export const AVATAR_QUALITY = 0.8
+const AVATAR_SIZE = 96
+const AVATAR_QUALITY = 0.8
 
 // 返回压缩后的 data URL；任何异常（空图 / 解码失败 / 非图片）都返回 ''，绝不让它抛出去影响开局
 export function shrinkAvatar(dataUrl, size = AVATAR_SIZE, quality = AVATAR_QUALITY) {

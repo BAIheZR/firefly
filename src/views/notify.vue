@@ -80,11 +80,19 @@
             </button>
           </div>
 
-          <!-- 流萤的记忆 -->
+          <!-- 萤宝日记（含流萤的记事本） -->
           <div class="memory-entry">
-            <button class="memory-entry-btn" @click="showMemory = true" title="查看流萤记住的事情">
+            <button class="memory-entry-btn" @click="showMemory = true" title="查看萤宝日记与流萤记住的事">
               <!-- <i class="fa-solid fa-brain"></i> -->
-              <span>流萤的记事本</span>
+              <span>萤宝日记</span>
+            </button>
+          </div>
+
+          <!-- 兑换码入口 -->
+          <div class="redeem-entry">
+            <button class="redeem-entry-btn" @click="openRedeemPanel" title="打开兑换码">
+              <i class="fa-solid fa-ticket"></i>
+              <span>兑换码</span>
             </button>
           </div>
 
@@ -129,274 +137,6 @@
             </div>
           </div>
 
-          <!-- 装饰品选择弹窗 -->
-          <div v-if="showBuffPicker" class="buff-picker-mask" @click="showBuffPicker = false">
-            <div class="buff-picker" @click.stop>
-              <div class="buff-picker-header">
-                <span>选择装饰品</span>
-                <button class="buff-picker-close" @click="showBuffPicker = false">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-              <div v-if="availableDecorations.length" class="buff-picker-list">
-                <div
-                  v-for="item in availableDecorations"
-                  :key="item.id"
-                  class="buff-picker-item"
-                  @click="handlePickDecoration(item)"
-                >
-                  <div class="picker-item-icon">
-                    <img v-if="isBuffImg(item.icon)" :src="item.icon" :alt="item.name" class="picker-item-img" />
-                    <i v-else :class="item.icon || 'fa-solid fa-gem'"></i>
-                  </div>
-                  <div class="picker-item-info">
-                    <div class="picker-item-name">{{ item.name }}</div>
-                    <div class="picker-item-desc">
-                      <span>可选：{{ getAllowedTypesText(item) }}</span>
-                      <span class="picker-item-count">剩余 x{{ item.remaining }}</span>
-                    </div>
-                  </div>
-                  <i class="fa-solid fa-plus picker-item-add"></i>
-                </div>
-              </div>
-              <div v-else class="buff-picker-empty">
-                <i class="fa-regular fa-folder-open"></i>
-                <p>暂无可选装饰品</p>
-                <p class="buff-picker-hint">前往商店购买或仓库查看拥有的装饰品</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- 开箱面板 -->
-          <div v-if="showChestPanel" class="buff-picker-mask" @click="closeChestPanel">
-            <div class="buff-picker chest-panel" @click.stop>
-              <div class="buff-picker-header">
-                <div class="chest-panel-title">
-                  <span>{{ activeChest ? activeChest.name : '宝箱' }}</span>
-                  <em class="chest-panel-have">拥有 x{{ activeChestCount }}</em>
-                </div>
-                <button class="buff-picker-close" @click="closeChestPanel">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-
-              <!-- 箱子展示（点击箱子也可以开） -->
-              <div ref="chestBodyRef" class="chest-panel-body">
-                <div
-                  class="chest-visual"
-                  :class="{ 'is-opening': chestAnimating, 'is-opened': chestOpened, 'is-empty': activeChestCount <= 0 }"
-                  @click="handleOpenChest"
-                  :title="activeChestCount > 0 ? '点击开启' : '没有箱子'"
-                >
-                  <div class="chest-glow" :class="`glow-${chestTopRarity}`"></div>
-                  <img
-                    :src="chestOpened ? giftOpenImg : giftImg"
-                    alt="宝箱"
-                    class="chest-img"
-                    :class="{ 'chest-img-shake': chestAnimating }"
-                    draggable="false"
-                  />
-                </div>
-
-                <!-- 概率一览（随运气值实时变化） -->
-                <div class="chest-rates">
-                  <div class="chest-rate-row">
-                    <span class="chest-rate-label"><i class="fa-solid fa-shirt"></i> 服装</span>
-                    <span class="chest-rate-val rarity-legend">{{ formatRate(chestRates.clothing) }}%</span>
-                  </div>
-                  <div class="chest-rate-row">
-                    <span class="chest-rate-label"><i class="fa-solid fa-gem"></i> 装饰品</span>
-                    <span class="chest-rate-val rarity-rare">{{ formatRate(chestRates.decoration) }}%</span>
-                  </div>
-                  <div class="chest-rate-row">
-                    <span class="chest-rate-label"><i class="fa-solid fa-box"></i> 一般物品</span>
-                    <span class="chest-rate-val">{{ formatRate(chestRates.item) }}%</span>
-                  </div>
-                  <div class="chest-rate-row">
-                    <span class="chest-rate-label"><i class="fa-solid fa-coins"></i> 金币</span>
-                    <span class="chest-rate-val">{{ formatRate(chestRates.gold) }}%</span>
-                  </div>
-                  <div class="chest-rate-note">
-                    <i class="fa-solid fa-clover"></i>
-                    运气值 +{{ luckPercent }}% ｜ 每次有 {{ extraRate }}% 概率额外开出一个
-                  </div>
-                </div>
-
-                <!-- 数量输入 -->
-                <div class="chest-count-row">
-                  <span class="chest-count-label">开启数量</span>
-                  <div class="chest-count-ctrl">
-                    <button class="chest-step-btn" :disabled="chestCount <= 1" @click="stepChestCount(-1)">−</button>
-                    <input
-                      v-model.number="chestCount"
-                      type="number"
-                      class="chest-count-input"
-                      :min="1"
-                      :max="Math.max(1, activeChestCount)"
-                    />
-                    <button class="chest-step-btn" :disabled="chestCount >= activeChestCount" @click="stepChestCount(1)">＋</button>
-                    <button class="chest-max-btn" :disabled="activeChestCount <= 0" @click="chestCount = activeChestCount">MAX</button>
-                  </div>
-                </div>
-
-                <!-- 结果（一次性列出物资） -->
-                <div v-if="chestResult" ref="chestResultRef" class="chest-result">
-                  <div class="chest-result-head">
-                    <span class="chest-result-title">
-                      本次开启 {{ chestResult.totalDraws }} 个
-                      <em v-if="chestResult.extraCount > 0" class="chest-result-extra">（额外 +{{ chestResult.extraCount }}）</em>
-                    </span>
-                    <button class="chest-result-close" title="收起结果" @click="chestResult = null">
-                      <i class="fa-solid fa-xmark"></i>
-                    </button>
-                  </div>
-                  <!-- ★ 重复服装折算提示：放在结果面板里，而不是只弹一个角落的 toast ——
-                       开箱时玩家的注意力全在结果上，角落提示基本等于没有（2026-10-09） -->
-                  <div v-if="chestResult.refunded?.length" class="chest-result-refund">
-                    <i class="fa-solid fa-coins"></i>
-                    <span>
-                      {{ chestResult.refunded.map((x) => x.name).join('、') }} 已拥有，已折算为金币
-                      <b>+{{ chestResult.refunded.reduce((s, x) => s + x.gold, 0) }}</b>
-                    </span>
-                  </div>
-                  <div class="chest-result-list">
-                    <div
-                      v-for="r in chestResult.list"
-                      :key="r.kind + ':' + r.id"
-                      class="chest-result-item"
-                      :class="'is-' + r.rarity"
-                    >
-                      <div class="chest-result-icon">
-                        <img v-if="isBuffImg(r.icon)" :src="r.icon" :alt="r.label" class="chest-result-img" />
-                        <i v-else :class="r.icon || 'fa-solid fa-box'"></i>
-                      </div>
-                      <div class="chest-result-info">
-                        <div class="chest-result-name">{{ r.label }}</div>
-                        <div class="chest-result-sub">
-                          <template v-if="r.kind === 'gold'">共 {{ r.gold }} 金币</template>
-                          <template v-else>{{ r.count }} 件</template>
-                        </div>
-                      </div>
-                      <span class="chest-result-badge">x{{ r.count }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 底部按钮 -->
-              <div class="chest-panel-footer">
-                <div class="chest-buy-row">
-                  <span class="chest-buy-label">购买箱子</span>
-                  <div class="chest-buy-ctrl">
-                    <button class="chest-step-btn" :disabled="buyCount <= 1" @click="stepBuyCount(-1)">−</button>
-                    <input
-                      v-model.number="buyCount"
-                      type="number"
-                      class="chest-count-input"
-                      :min="1"
-                    />
-                    <button class="chest-step-btn" @click="stepBuyCount(1)">＋</button>
-                  </div>
-                  <span class="chest-buy-cost">
-                    <i class="fa-solid fa-coins"></i> {{ buyCost }}
-                  </span>
-                  <button
-                    class="btn-secondary chest-buy-btn"
-                    :disabled="!activeChest || goldStore.currentGold < buyCost"
-                    @click="handleBuyChest"
-                  >
-                    购买
-                  </button>
-                </div>
-                <button
-                  class="btn-gold chest-open-btn"
-                  :disabled="activeChestCount <= 0 || chestOpening"
-                  @click="handleOpenChest"
-                >
-                  <i class="fa-solid fa-box-open"></i>
-                  {{ activeChestCount <= 0 ? '没有箱子' : `开启箱子（${Math.min(chestCount, activeChestCount)}）` }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 加成类型选择弹窗（随机四选一） -->
-          <div v-if="showBuffTypePicker" class="buff-picker-mask" @click="closeBuffTypePicker">
-            <div class="buff-picker buff-type-picker" @click.stop>
-              <div class="buff-picker-header">
-                <div class="type-picker-title">
-                  <span>激活「{{ pendingDecoration?.name }}」</span>
-                  <div class="type-picker-subtitle">{{ pendingDecoration?.allowedBuffTypes ? '限定类型 · 数值 40%~55%，稀有可出 75%/100%' : '从以下加成中选一种（数值 10%~50%）' }}</div>
-                </div>
-                <button class="buff-picker-close" @click="closeBuffTypePicker">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-              <div class="type-picker-candidates">
-                <div
-                  v-for="cand in buffCandidates"
-                  :key="cand.key"
-                  class="type-card"
-                  @click="handleSelectBuffType(cand)"
-                >
-                  <div class="type-card-icon">
-                    <i :class="cand.icon"></i>
-                  </div>
-                  <div class="type-card-info">
-                    <div class="type-card-name">{{ cand.name }}</div>
-                    <div class="type-card-desc">{{ cand.desc }}</div>
-                  </div>
-                  <div class="type-card-value">
-                    <span class="type-card-num">+{{ cand.value }}{{ cand.suffix }}</span>
-                  </div>
-                </div>
-              </div>
-              <div class="type-picker-footer">
-                <button class="btn-secondary" @click="rerollCandidates">
-                  <i class="fa-solid fa-dice"></i>
-                  重新抽取
-                  <span v-if="remainingFreeRerolls > 0" class="reroll-cost free">剩 {{ remainingFreeRerolls }} 次免费</span>
-                  <span v-else class="reroll-cost">{{ nextRerollCost }} 金币</span>
-                </button>
-                <span class="type-picker-tip">再次点击装饰品可重新进入本界面</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 换装弹窗 -->
-          <div v-if="showOutfitPicker" class="buff-picker-mask" @click="showOutfitPicker = false">
-            <div class="buff-picker outfit-picker" @click.stop>
-              <div class="buff-picker-header">
-                <span>更换服装</span>
-                <button class="buff-picker-close" @click="showOutfitPicker = false">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-              <div class="outfit-picker-list">
-                <div
-                  v-for="item in outfitOptions"
-                  :key="item.isDefault ? '__default__' : item.id"
-                  class="outfit-picker-item"
-                  :class="{ active: item.isDefault ? equippedClothingId == null : equippedClothingId === item.id }"
-                  @click="handleEquipClothing(item)"
-                >
-                  <img :src="item.gameImg" :alt="item.name" class="outfit-picker-img" />
-                  <div class="outfit-picker-info">
-                    <div class="outfit-picker-name">{{ item.name }}</div>
-                    <div class="outfit-picker-desc">{{ item.desc }}</div>
-                  </div>
-                  <i v-if="(item.isDefault ? equippedClothingId == null : equippedClothingId === item.id)" class="fa-solid fa-circle-check outfit-picker-check"></i>
-                </div>
-              </div>
-              <div class="outfit-picker-footer">
-                <button class="btn-secondary" @click="handleUnequipClothing" :disabled="!equippedClothingId">
-                  <i class="fa-solid fa-eraser"></i>
-                  脱下服装
-                </button>
-                <span class="type-picker-tip">穿戴后将在主页展示人物立绘</span>
-              </div>
-            </div>
-          </div>
         </aside>
 
         <main class="main-content">
@@ -451,7 +191,11 @@
                   today: cell.isToday,
                   weekend: cell.isWeekend,
                   future: cell.isFuture,
+                  'has-story': !!dailyStoryMap[cell.key],
+                  'story-clickable': !!cell.date && cell.signed && !cell.isFuture,
                 }"
+                :title="cell.isFuture ? '' : (cell.signed ? '查看这天的萤宝图片与小故事' : '签到后可解锁这天的每日故事')"
+                @click="cell.date && !cell.isFuture && openDailyStory(cell)"
               >
                 <template v-if="cell.date">
                   <div class="cell-day">{{ cell.date }}</div>
@@ -461,7 +205,66 @@
                   </div>
                   <div v-if="cell.isToday && !cell.signed" class="cell-today-tag">今日</div>
                   <div v-if="cell.isToday && cell.signed" class="cell-today-tag signed-tag">已签</div>
+                  <i v-if="dailyStoryMap[cell.key]" class="fa-solid fa-book-open cell-story-badge"></i>
                 </template>
+              </div>
+            </div>
+          </section>
+
+          <!-- 每日任务：每天从 100 个池子里随机抽 3 个，0 点换批 -->
+          <section class="task-section daily-task-section">
+            <div class="section-header">
+              <h2><i class="fa-solid fa-calendar-day"></i> 每日任务</h2>
+              <div class="signin-actions">
+                <span class="task-overview">
+                  今日待领 <b class="claim-num">{{ dailyTasksStore.claimableCount }}</b> / 3
+                </span>
+              </div>
+            </div>
+
+            <div class="task-list adv-task-list">
+              <div
+                v-for="task in dailyTasksStore.todayTasks"
+                :key="task.id"
+                class="task-item adv-task-item"
+                :class="{ claimed: task.isClaimed }"
+              >
+                <div class="task-icon" :class="task.category">
+                  <i :class="task.icon"></i>
+                </div>
+                <div class="task-info">
+                  <div class="task-name-row">
+                    <span class="task-name">{{ task.name }}</span>
+                    <span v-if="!task.isClaimed && task.isCompleted" class="done-badge"><i class="fa-solid fa-circle-check"></i> 可领取</span>
+                  </div>
+                  <div class="task-desc">{{ task.desc }}</div>
+                  <div class="task-progress-bar">
+                    <div class="task-progress-fill" :style="{ width: task.percent + '%' }"></div>
+                    <span class="task-progress-text">
+                      {{ task.current }} / {{ task.target }} {{ task.unit || '次' }}
+                      · {{ task.percent }}%
+                    </span>
+                  </div>
+                </div>
+                <div class="task-right">
+                  <div class="task-reward">
+                    <div class="reward-line">
+                      <i class="fa-solid fa-coins"></i>
+                      <span>+{{ task.reward }}</span>
+                    </div>
+                  </div>
+                  <button
+                    class="btn-claim-small"
+                    :class="{ ready: task.canClaim }"
+                    :disabled="!task.canClaim"
+                    @click="handleClaimDailyTask(task.id)"
+                  >
+                    <i v-if="task.isClaimed" class="fa-solid fa-check-double"></i>
+                    <i v-else-if="task.canClaim" class="fa-solid fa-gift"></i>
+                    <i v-else class="fa-solid fa-lock"></i>
+                    <span>{{ task.isClaimed ? '已领取' : (task.canClaim ? '领取' : '未完成') }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -570,10 +373,481 @@
         </main>
       </div>
 
+      <!-- 以下弹层放在 .layout 之外（.notify-body 直接子级）：
+           它们的 .buff-picker-mask 是 position:fixed + z-index:10000，
+           但 .sidebar 带 position:sticky 会形成层叠上下文，把 mask 的 z-index 锁在侧栏内部，
+           全屏/大窗口下就会被主内容区的日历格盖住（2026-12-24 修）。 -->
+      <!-- 装饰品选择弹窗 -->
+      <div v-if="showBuffPicker" class="buff-picker-mask" @click="showBuffPicker = false">
+        <div class="buff-picker" @click.stop>
+          <div class="buff-picker-header">
+            <span>选择装饰品</span>
+            <button class="buff-picker-close" @click="showBuffPicker = false">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div v-if="availableDecorations.length" class="buff-picker-list">
+            <div
+              v-for="item in availableDecorations"
+              :key="item.id"
+              class="buff-picker-item"
+              @click="handlePickDecoration(item)"
+            >
+              <div class="picker-item-icon">
+                <img v-if="isBuffImg(item.icon)" :src="item.icon" :alt="item.name" class="picker-item-img" />
+                <i v-else :class="item.icon || 'fa-solid fa-gem'"></i>
+              </div>
+              <div class="picker-item-info">
+                <div class="picker-item-name">{{ item.name }}</div>
+                <div class="picker-item-desc">
+                  <span>可选：{{ getAllowedTypesText(item) }}</span>
+                  <span class="picker-item-count">剩余 x{{ item.remaining }}</span>
+                </div>
+              </div>
+              <i class="fa-solid fa-plus picker-item-add"></i>
+            </div>
+          </div>
+          <div v-else class="buff-picker-empty">
+            <i class="fa-regular fa-folder-open"></i>
+            <p>暂无可选装饰品</p>
+            <p class="buff-picker-hint">前往商店购买或仓库查看拥有的装饰品</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 开箱面板 -->
+      <div v-if="showChestPanel" class="buff-picker-mask" @click="closeChestPanel">
+        <div class="buff-picker chest-panel" @click.stop>
+          <div class="buff-picker-header">
+            <div class="chest-panel-title">
+              <span>{{ activeChest ? activeChest.name : '宝箱' }}</span>
+              <em class="chest-panel-have">拥有 x{{ activeChestCount }}</em>
+            </div>
+            <button class="buff-picker-close" @click="closeChestPanel">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <!-- 箱子展示（点击箱子也可以开） -->
+          <div ref="chestBodyRef" class="chest-panel-body">
+            <div
+              class="chest-visual"
+              :class="{ 'is-opening': chestAnimating, 'is-opened': chestOpened, 'is-empty': activeChestCount <= 0 }"
+              @click="handleOpenChest"
+              :title="activeChestCount > 0 ? '点击开启' : '没有箱子'"
+            >
+              <div class="chest-glow" :class="`glow-${chestTopRarity}`"></div>
+              <img
+                :src="chestOpened ? giftOpenImg : giftImg"
+                alt="宝箱"
+                class="chest-img"
+                :class="{ 'chest-img-shake': chestAnimating }"
+                draggable="false"
+              />
+            </div>
+
+            <!-- 概率一览（随运气值实时变化） -->
+            <div class="chest-rates">
+              <div class="chest-rate-row">
+                <span class="chest-rate-label"><i class="fa-solid fa-shirt"></i> 服装</span>
+                <span class="chest-rate-val rarity-legend">{{ formatRate(chestRates.clothing) }}%</span>
+              </div>
+              <div class="chest-rate-row">
+                <span class="chest-rate-label"><i class="fa-solid fa-gem"></i> 装饰品</span>
+                <span class="chest-rate-val rarity-rare">{{ formatRate(chestRates.decoration) }}%</span>
+              </div>
+              <div class="chest-rate-row">
+                <span class="chest-rate-label"><i class="fa-solid fa-box"></i> 一般物品</span>
+                <span class="chest-rate-val">{{ formatRate(chestRates.item) }}%</span>
+              </div>
+              <div class="chest-rate-row">
+                <span class="chest-rate-label"><i class="fa-solid fa-coins"></i> 金币</span>
+                <span class="chest-rate-val">{{ formatRate(chestRates.gold) }}%</span>
+              </div>
+              <div class="chest-rate-note">
+                <i class="fa-solid fa-clover"></i>
+                运气值 +{{ luckPercent }}% ｜ 每次有 {{ extraRate }}% 概率额外开出一个
+              </div>
+            </div>
+
+            <!-- 数量输入 -->
+            <div class="chest-count-row">
+              <span class="chest-count-label">开启数量</span>
+              <div class="chest-count-ctrl">
+                <button class="chest-step-btn" :disabled="chestCount <= 1" @click="stepChestCount(-1)">−</button>
+                <input
+                  v-model.number="chestCount"
+                  type="number"
+                  class="chest-count-input"
+                  :min="1"
+                  :max="Math.max(1, activeChestCount)"
+                />
+                <button class="chest-step-btn" :disabled="chestCount >= activeChestCount" @click="stepChestCount(1)">＋</button>
+                <button class="chest-max-btn" :disabled="activeChestCount <= 0" @click="chestCount = activeChestCount">MAX</button>
+              </div>
+            </div>
+
+            <!-- 结果（一次性列出物资） -->
+            <div v-if="chestResult" ref="chestResultRef" class="chest-result">
+              <div class="chest-result-head">
+                <span class="chest-result-title">
+                  本次开启 {{ chestResult.totalDraws }} 个
+                  <em v-if="chestResult.extraCount > 0" class="chest-result-extra">（额外 +{{ chestResult.extraCount }}）</em>
+                </span>
+                <button class="chest-result-close" title="收起结果" @click="chestResult = null">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+              <!-- ★ 重复服装折算提示：放在结果面板里，而不是只弹一个角落的 toast ——
+                   开箱时玩家的注意力全在结果上，角落提示基本等于没有（2026-10-09） -->
+              <div v-if="chestResult.refunded?.length" class="chest-result-refund">
+                <i class="fa-solid fa-coins"></i>
+                <span>
+                  {{ chestResult.refunded.map((x) => x.name).join('、') }} 已拥有，已折算为金币
+                  <b>+{{ chestResult.refunded.reduce((s, x) => s + x.gold, 0) }}</b>
+                </span>
+              </div>
+              <div class="chest-result-list">
+                <div
+                  v-for="r in chestResult.list"
+                  :key="r.kind + ':' + r.id"
+                  class="chest-result-item"
+                  :class="'is-' + r.rarity"
+                >
+                  <div class="chest-result-icon">
+                    <img v-if="isBuffImg(r.icon)" :src="r.icon" :alt="r.label" class="chest-result-img" />
+                    <i v-else :class="r.icon || 'fa-solid fa-box'"></i>
+                  </div>
+                  <div class="chest-result-info">
+                    <div class="chest-result-name">{{ r.label }}</div>
+                    <div class="chest-result-sub">
+                      <template v-if="r.kind === 'gold'">共 {{ r.gold }} 金币</template>
+                      <template v-else>{{ r.count }} 件</template>
+                    </div>
+                  </div>
+                  <span class="chest-result-badge">x{{ r.count }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部按钮 -->
+          <div class="chest-panel-footer">
+            <div class="chest-buy-row">
+              <span class="chest-buy-label">购买箱子</span>
+              <div class="chest-buy-ctrl">
+                <button class="chest-step-btn" :disabled="buyCount <= 1" @click="stepBuyCount(-1)">−</button>
+                <input
+                  v-model.number="buyCount"
+                  type="number"
+                  class="chest-count-input"
+                  :min="1"
+                />
+                <button class="chest-step-btn" @click="stepBuyCount(1)">＋</button>
+              </div>
+              <span class="chest-buy-cost">
+                <i class="fa-solid fa-coins"></i> {{ buyCost }}
+              </span>
+              <button
+                class="btn-secondary chest-buy-btn"
+                :disabled="!activeChest || goldStore.currentGold < buyCost"
+                @click="handleBuyChest"
+              >
+                购买
+              </button>
+            </div>
+            <button
+              class="btn-gold chest-open-btn"
+              :disabled="activeChestCount <= 0 || chestOpening"
+              @click="handleOpenChest"
+            >
+              <i class="fa-solid fa-box-open"></i>
+              {{ activeChestCount <= 0 ? '没有箱子' : `开启箱子（${Math.min(chestCount, activeChestCount)}）` }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 加成类型选择弹窗（随机四选一） -->
+      <div v-if="showBuffTypePicker" class="buff-picker-mask" @click="closeBuffTypePicker">
+        <div class="buff-picker buff-type-picker" @click.stop>
+          <div class="buff-picker-header">
+            <div class="type-picker-title">
+              <span>激活「{{ pendingDecoration?.name }}」</span>
+              <div class="type-picker-subtitle">{{ pendingDecoration?.allowedBuffTypes ? '限定类型 · 数值 40%~55%，稀有可出 75%/100%' : '从以下加成中选一种（数值 10%~50%）' }}</div>
+            </div>
+            <button class="buff-picker-close" @click="closeBuffTypePicker">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div class="type-picker-candidates">
+            <div
+              v-for="cand in buffCandidates"
+              :key="cand.key"
+              class="type-card"
+              @click="handleSelectBuffType(cand)"
+            >
+              <div class="type-card-icon">
+                <i :class="cand.icon"></i>
+              </div>
+              <div class="type-card-info">
+                <div class="type-card-name">{{ cand.name }}</div>
+                <div class="type-card-desc">{{ cand.desc }}</div>
+              </div>
+              <div class="type-card-value">
+                <span class="type-card-num">+{{ cand.value }}{{ cand.suffix }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="type-picker-footer">
+            <button class="btn-secondary" @click="rerollCandidates">
+              <i class="fa-solid fa-dice"></i>
+              重新抽取
+              <span v-if="remainingFreeRerolls > 0" class="reroll-cost free">剩 {{ remainingFreeRerolls }} 次免费</span>
+              <span v-else class="reroll-cost">{{ nextRerollCost }} 金币</span>
+            </button>
+            <span class="type-picker-tip">再次点击装饰品可重新进入本界面</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 换装弹窗 -->
+      <div v-if="showOutfitPicker" class="buff-picker-mask" @click="showOutfitPicker = false">
+        <div class="buff-picker outfit-picker" @click.stop>
+          <div class="buff-picker-header">
+            <span>更换服装</span>
+            <button class="buff-picker-close" @click="showOutfitPicker = false">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div class="outfit-picker-list">
+            <div
+              v-for="item in outfitOptions"
+              :key="item.isDefault ? '__default__' : item.id"
+              class="outfit-picker-item"
+              :class="{ active: item.isDefault ? equippedClothingId == null : equippedClothingId === item.id }"
+              @click="handleEquipClothing(item)"
+            >
+              <img :src="item.gameImg" :alt="item.name" class="outfit-picker-img" />
+              <div class="outfit-picker-info">
+                <div class="outfit-picker-name">{{ item.name }}</div>
+                <div class="outfit-picker-desc">{{ item.desc }}</div>
+              </div>
+              <i v-if="(item.isDefault ? equippedClothingId == null : equippedClothingId === item.id)" class="fa-solid fa-circle-check outfit-picker-check"></i>
+            </div>
+          </div>
+          <div class="outfit-picker-footer">
+            <button class="btn-secondary" @click="handleUnequipClothing" :disabled="!equippedClothingId">
+              <i class="fa-solid fa-eraser"></i>
+              脱下服装
+            </button>
+            <span class="type-picker-tip">穿戴后将在主页展示人物立绘</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 每日图片小故事：签到后从日历天数进入，日记本样式，先图片页再向右抽屉抽出文字页 -->
+      <div v-if="showDailyStory" class="diary-mask" @click="closeDailyStory">
+        <div class="diary-book" :class="{ 'story-open': storyPageOpen }" @click.stop>
+          <button class="diary-close" title="合上日记" @click="closeDailyStory">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+
+          <!-- 左页：这一天的图片 + 识别结果 -->
+          <div class="diary-page diary-photo-page">
+            <div class="diary-memo-head">
+              <span class="diary-memo-icons"><i class="fa-regular fa-image"></i><i class="fa-regular fa-calendar"></i><i class="fa-solid fa-pen"></i></span>
+              <span class="diary-memo-fields">Memo To <b>流萤</b> &nbsp;/&nbsp; Date <b>{{ dailyStoryDateLabel }}</b></span>
+            </div>
+            <div class="diary-photo-frame">
+              <img v-if="dailyStoryPreview" :src="dailyStoryPreview" alt="这天的萤宝图片" />
+              <div v-else class="diary-photo-placeholder" :class="{ 'is-empty': dailyStoryEmpty }">
+                <i :class="dailyStoryEmpty ? 'fa-solid fa-cloud-moon' : 'fa-regular fa-image'"></i>
+                <span>{{ dailyStoryEmpty ? '今日无事发生' : '贴上这天的萤宝图片' }}</span>
+              </div>
+            </div>
+            <!-- 图片这个 div 的下方（不遮挡图片）：展开/收起故事页 + 复制故事 -->
+            <div class="diary-photo-under">
+              <button
+                class="diary-float-btn"
+                :disabled="storyGenerating || !dailyStoryPreview"
+                @click="toggleStoryPage"
+              >
+                <i :class="storyGenerating ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-book-open'"></i>
+                {{ storyGenerating ? '流萤正在写…' : (storyPageOpen ? '收起故事页' : '展开') }}
+              </button>
+              <Transition name="diary-copy">
+                <button
+                  v-if="storyPageOpen && dailyStoryEntry && dailyStoryEntry.story"
+                  class="diary-float-btn subtle"
+                  @click="copyStoryText"
+                >
+                  <i class="fa-solid fa-copy"></i> 复制故事
+                </button>
+              </Transition>
+            </div>
+            <div class="diary-page-actions">
+              <button v-if="dailyStoryEntry" class="diary-btn danger" :disabled="storyGenerating" @click="deleteDailyStory">
+                <i class="fa-solid fa-trash"></i> 删去此故事
+              </button>
+            </div>
+          </div>
+
+          <!-- 右页：抽屉式向右抽出，AI 生成的故事写在这里 -->
+          <div class="diary-page diary-text-page" :class="{ open: storyPageOpen }">
+            <div class="diary-memo-head">
+              <span class="diary-memo-fields">今日小故事 &nbsp;/&nbsp; {{ dailyStoryDateLabel }}</span>
+            </div>
+            <div class="diary-lines">
+              <div v-if="dailyStoryEntry" class="diary-story-text">{{ dailyStoryEntry.story }}</div>
+              <div v-else class="diary-story-placeholder">
+                <i class="fa-solid fa-feather-pointed"></i>
+                <span>{{ dailyStoryEmpty ? '今日无事发生。' : '按下「展开」，流萤会在这页写下属于这一天的故事……' }}</span>
+              </div>
+              <div v-if="dailyStoryEntry && dailyStoryEntry.story" class="diary-ai-note">
+                <i class="fa-solid fa-circle-info"></i>
+                <span>本故事由 AI 根据图片识别结果生成，仅供陪伴娱乐参考；若故事内容与图片不一样，请以图片为准。</span>
+              </div>
+              <div v-if="storyGenerating" class="diary-generating">
+                <i class="fa-solid fa-spinner fa-spin"></i>
+                <span>{{ storyProgress || '正在准备…' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Toast -->
       <div v-if="toast.show" class="toast" :class="toast.type">
         <i :class="toast.icon"></i>
         <span>{{ toast.text }}</span>
+      </div>
+
+      <!-- 兑换码弹窗 -->
+      <div v-if="showRedeemPanel" class="buff-picker-mask" @click="showRedeemPanel = false">
+        <div class="redeem-panel" @click.stop>
+          <div class="buff-picker-header">
+            <div class="redeem-panel-title">
+              <i class="fa-solid fa-ticket"></i>
+              <span>兑换码</span>
+            </div>
+            <button class="buff-picker-close" @click="showRedeemPanel = false">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div class="redeem-panel-body">
+            <p class="redeem-panel-desc">
+              复制下方身份码到官网贺卡页生成兑换码，再粘贴到下方兑换。
+            </p>
+
+            <!-- 身份码：给玩家复制到网页生成码 -->
+            <label class="redeem-panel-label">我的身份码</label>
+            <div class="redeem-identity-row">
+              <input
+                class="redeem-panel-input redeem-identity-input allow-copy"
+                :value="redeemIdentity"
+                readonly
+                title="当前存档身份码"
+              />
+              <button class="redeem-copy-btn" type="button" @click="copyIdentity" title="复制身份码">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+
+            <!-- 两张贺卡各自的兑换状态 -->
+            <div class="redeem-status-list">
+              <div
+                v-for="s in redeemStatus"
+                :key="s.batch"
+                class="redeem-status-item"
+                :class="{ done: s.redeemed }"
+              >
+                <i :class="s.redeemed ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                <span>{{ s.label }}</span>
+                <em>{{ s.redeemed ? '已兑换' : '待兑换' }}</em>
+              </div>
+            </div>
+
+            <label class="redeem-panel-label" for="redeemCodeInput">兑换码</label>
+            <input
+              id="redeemCodeInput"
+              v-model="redeemCode"
+              class="redeem-panel-input"
+              type="text"
+              maxlength="64"
+              placeholder="请输入兑换码"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+
+            <button
+              class="redeem-panel-submit"
+              type="button"
+              @click="handleRedeem"
+            >
+              <i class="fa-solid fa-gift"></i>
+              <span>兑换</span>
+            </button>
+
+            <p class="redeem-panel-note">
+              <i class="fa-solid fa-circle-info"></i>
+              每张贺卡的兑换码各可兑换一次，互不冲突。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 兑换成功明细弹框 -->
+      <div v-if="showRedeemResult" class="buff-picker-mask" @click="showRedeemResult = false">
+        <div class="redeem-result-panel" @click.stop>
+          <button class="buff-picker-close redeem-result-close" @click="showRedeemResult = false">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+          <div class="redeem-result-head">
+            <div class="redeem-result-icon"><i class="fa-solid fa-gift"></i></div>
+            <h3>兑换成功</h3>
+            <p>{{ redeemResult && redeemResult.label }} · 奖励已放入存档</p>
+          </div>
+
+          <div v-if="redeemResult && redeemResult.detail" class="redeem-result-body">
+            <!-- 金币 / 好感度 -->
+            <div class="redeem-result-currency">
+              <div v-if="redeemResult.detail.gold" class="redeem-currency-item">
+                <i class="fa-solid fa-coins"></i>
+                <span>金币</span>
+                <b>+{{ redeemResult.detail.gold }}</b>
+              </div>
+              <div v-if="redeemResult.detail.affection" class="redeem-currency-item affection">
+                <i class="fa-solid fa-heart"></i>
+                <span>好感度</span>
+                <b>+{{ redeemResult.detail.affection }}</b>
+              </div>
+            </div>
+
+            <!-- 物品列表 -->
+            <div v-if="redeemResult.detail.items.length" class="redeem-result-items">
+              <div
+                v-for="it in redeemResult.detail.items"
+                :key="it.id"
+                class="redeem-result-item"
+              >
+                <img v-if="it.icon" :src="it.icon" :alt="it.name" class="redeem-item-icon" />
+                <span class="redeem-item-name">{{ it.name }}</span>
+                <span class="redeem-item-qty">×{{ it.qty }}</span>
+              </div>
+            </div>
+
+            <p v-if="!redeemResult.detail.gold && !redeemResult.detail.affection && !redeemResult.detail.items.length" class="redeem-result-empty">
+              本次兑换没有附带物品奖励
+            </p>
+          </div>
+
+          <button class="redeem-result-ok" type="button" @click="showRedeemResult = false">
+            收下
+          </button>
+        </div>
       </div>
 
       <!-- 流萤的记忆弹窗 -->
@@ -583,7 +857,7 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, nextTick } from 'vue'
+import { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useInventoryStore, changeAffection, ALL_ITEMS } from '@/config/inventory'
@@ -599,7 +873,21 @@ import { useToastStore } from '@/config/toast'
 import { getSignGreeting } from '@/config/greetings'
 import { getFestival } from '@/config/festivals'
 import { goBackOrHome } from '@/utils/nav'
+import { getIdentity, getRedeemStatus, redeem } from '@/config/redeem'
+import { useDailyTasksStore } from '@/config/dailyTasks'
 import MemoryViewer from '@/components/MemoryViewer.vue'
+import {
+  loadDailyStories,
+  getDailyStory,
+  saveDailyStory,
+  removeDailyStory,
+  persistStoryImage,
+  readStoryImage,
+  clearStoryImageCache,
+  getUsedStoryImagePaths,
+  hasStoryImageConflict,
+} from '@/services/dailyStory'
+import { formatDiaryDate } from '@/services/diary'
 import fireflyYuan from '@/images/game/firefly_yuan.png'
 // 开箱素材：gift.png=未开箱 / gift_open.png=已开箱（均为透明 PNG）
 import giftImg from '@/images/gift/gift.png'
@@ -621,12 +909,14 @@ const goldStore = useGoldStore()
 const userStore = useUserStore()
 const tasksStore = useTasksStore()
 const toastStore = useToastStore()
+const dailyTasksStore = useDailyTasksStore()
 
 onMounted(() => {
   store.loadData()
   goldStore.loadData()
   userStore.loadData()
   tasksStore.loadData()
+  dailyTasksStore.loadData()
   loadSigninData()
   loadSelectedBuffs()
   syncBuffStats()
@@ -640,6 +930,50 @@ const goBack = () => goBackOrHome(router)
 
 // 流萤的记忆
 const showMemory = ref(false)
+
+// 兑换码弹窗
+const showRedeemPanel = ref(false)
+const redeemCode = ref('')
+const redeemIdentity = ref('')
+const redeemStatus = ref([])
+
+// 兑换成功明细弹框
+const showRedeemResult = ref(false)
+const redeemResult = ref(null)
+
+// 打开弹窗时刷新身份码与两张贺卡的兑换状态
+const openRedeemPanel = () => {
+  redeemIdentity.value = getIdentity()
+  redeemStatus.value = getRedeemStatus()
+  redeemCode.value = ''
+  showRedeemPanel.value = true
+}
+
+// 复制身份码
+const copyIdentity = async () => {
+  try {
+    await navigator.clipboard.writeText(redeemIdentity.value)
+    showToast('身份码已复制', 'success', 'fa-regular fa-copy')
+  } catch (e) {
+    showToast('复制失败，请长按手动复制', 'error', 'fa-solid fa-circle-xmark')
+  }
+}
+
+// 执行兑换
+const handleRedeem = () => {
+  const result = redeem(redeemCode.value)
+  if (result.ok) {
+    redeemStatus.value = getRedeemStatus()
+    redeemCode.value = ''
+    // 关掉兑换码弹窗，弹出奖励明细
+    showRedeemPanel.value = false
+    redeemResult.value = result
+    showRedeemResult.value = true
+    playSfx('open')
+  } else {
+    showToast(result.msg, 'error', 'fa-solid fa-circle-xmark')
+  }
+}
 
 //玩家信息
 const username = computed(() => userStore.currentUser || '玩家')
@@ -878,6 +1212,8 @@ const handleSign = () => {
     'success',
     'fa-solid fa-circle-check'
   )
+  // 签到后才弹出当天的每日故事面板
+  openDailyStory({ key: tKey, signed: true })
 }
 
 const handleMakeupSign = () => {
@@ -1468,6 +1804,16 @@ const handleClaimTask = (taskId) => {
   showToast(res.msg, 'success', 'fa-solid fa-gift')
 }
 
+// 领取每日任务奖励（固定金币，不走倍率）
+const handleClaimDailyTask = (taskId) => {
+  const res = dailyTasksStore.claimTask(taskId)
+  if (!res.success) {
+    showToast(res.msg || '领取失败', 'error', 'fa-solid fa-circle-xmark')
+    return
+  }
+  showToast(res.msg, 'success', 'fa-solid fa-gift')
+}
+
 const handleClaimAll = () => {
   const res = tasksStore.claimAll(store)
   if (res.totalExp) addExp(res.totalExp)
@@ -1496,17 +1842,20 @@ const syncInventoryStats = () => {
 //公告
 const announcement = ref({
   title: '系统公告',
-  text: `【v1.4.1 更新】
+  text: `【v1.5.0 更新】
+· 新增「萤火火花」小游戏与开场剧情；移除「萤火夜话」
+· 新增本地离线对话、每日图片小故事与「萤宝图片识别配置」，支持预写今日故事
+· 设置页「本地模型」改为弹窗，「关于」图标更新；清理冗余代码与重复图片
+· 修复行动点上限异常与开箱弹层遮挡，优化启动加载与界面排版
+———
+【v1.4.1 更新】
 · 更名「萤养日记 / Firefly Care Diary」，旧数据首次启动自动迁移（旧目录保留）；建议装好后卸载旧版，避免混用
 · 自动保存改为每 30 分钟备份且不覆盖旧备份；设置页可开关退出时自动保存，并隐藏本机路径
 · AI 聊天优化：聊天中保持表情、不再回默认，修复开心等表情不显示；角色固定看向正前方，关闭聊天后恢复
 · 修复「小不点」服装显示成「仲夏之约」的问题，老存档自动修正
 · 界面改版：主页与导航改为纸感风格；新增背包（商店 + 仓库合并）和游乐场（五子棋 / 猜字谜 / 萤火夜话 / 挂机）；日常、设置、任务、音乐页布局调整
 · 移除「背手」待机动作与重复音乐入口，清理无用依赖、图片与冗余代码
-· 联机、萤火夜话入口暂时关闭维护，功能与存档保留
-———
-【v1.4.0 更新】
-· AI 对话新增表情系统（按情绪变化，高好感会脸红）；聊天时看向正前方，关闭后恢复`,
+· 联机、萤火夜话入口暂时关闭维护，功能与存档保留`,
 })
 
 // 公告版本号 = 应用版本号（来源见顶部 import 的 pkg）
@@ -1547,6 +1896,228 @@ const showToast = (text, type = 'info', icon = 'fa-solid fa-circle-info') => {
     toast.show = false
   }, 2500)
 }
+
+// ===== 每日图片小故事（日历按天入口）=====
+const dailyStoryMap = reactive(loadDailyStories())
+const refreshDailyStories = () => {
+  const map = loadDailyStories()
+  for (const k of Object.keys(dailyStoryMap)) delete dailyStoryMap[k]
+  Object.assign(dailyStoryMap, map)
+}
+const showDailyStory = ref(false)
+const dailyStoryDate = ref('')
+const dailyStoryEntry = ref(null)
+const dailyStoryPreview = ref('')
+const storyGenerating = ref(false)
+const storyProgress = ref('')
+const storyPageOpen = ref(false) // 右页（故事页）：必须玩家按「展开」且写好故事后才抽出
+const dailyStoryEmpty = ref(false) // 已确认图片都被其它日期用完（或没有图片）：显示「今日无事发生」
+let openSeq = 0
+// 日记弹层打开时锁住背后页面滚动（避免滚轮穿透带动日常页一起滚）
+let savedBodyOverflow = null
+let savedHtmlOverflow = null
+const lockPageScroll = () => {
+  if (savedBodyOverflow !== null) return
+  savedBodyOverflow = document.body.style.overflow || ''
+  savedHtmlOverflow = document.documentElement.style.overflow || ''
+  document.body.style.overflow = 'hidden'
+  document.documentElement.style.overflow = 'hidden'
+}
+const unlockPageScroll = () => {
+  if (savedBodyOverflow === null) return
+  document.body.style.overflow = savedBodyOverflow
+  document.documentElement.style.overflow = savedHtmlOverflow ?? ''
+  savedBodyOverflow = null
+  savedHtmlOverflow = null
+}
+const dailyStoryDateLabel = computed(() => {
+  const f = formatDiaryDate(dailyStoryDate.value)
+  return f.year ? `${f.year}年${f.month}${f.day}日 · ${f.weekday}` : ''
+})
+
+// 打开某一天的日记：先只展示图片页。图片按日期从「已确认图片路径」文件稳定挑一张，
+// 挑好后立刻锁定进当天记录，所以同一天第二次点开不会换图；
+// 不同日期之间图片互不复用（排除其它日期已占用的来源路径），没有剩余图片时显示「今日无事发生」。
+const openDailyStory = async (cell) => {
+  // 只有签到后才弹出每日故事面板
+  if (!cell.signed) {
+    showToast('这天还没签到，签到后才能打开每日故事', 'info', 'fa-solid fa-circle-info')
+    return
+  }
+  const seq = ++openSeq
+  const dateKey = cell.key || ''
+  dailyStoryDate.value = dateKey
+  storyPageOpen.value = false
+  dailyStoryEmpty.value = false
+
+  let entry = getDailyStory(dateKey)
+  // 旧数据兼容：若这张图已被更早的日期占用，本日期重挑一张未用过的图（旧故事随之作废）
+  const needRepick = !!entry && hasStoryImageConflict(dateKey)
+  if (!entry || needRepick) {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null
+    if (!api?.pickDailyStoryImage) {
+      showToast('每日图片小故事仅在桌面版可用', 'error', 'fa-solid fa-circle-xmark')
+      return
+    }
+    let picked
+    try {
+      const usedPaths = getUsedStoryImagePaths(dateKey)
+      picked = await api.pickDailyStoryImage(dateKey, usedPaths)
+    } catch (err) {
+      showToast(err?.message || '挑选图片失败', 'error', 'fa-solid fa-circle-xmark')
+      return
+    }
+    if (seq !== openSeq) return
+    if (!picked?.success) {
+      showToast(picked?.error || '挑选图片失败', 'error', 'fa-solid fa-circle-xmark')
+      return
+    }
+    if (picked.empty) {
+      // 已确认图片已全部被其它日期用过（或还没有图片）：直接显示「今日无事发生」，不生成故事
+      if (needRepick) {
+        removeDailyStory(dateKey)
+        clearStoryImageCache()
+        refreshDailyStories()
+      }
+      dailyStoryEntry.value = null
+      dailyStoryPreview.value = ''
+      dailyStoryEmpty.value = true
+      showDailyStory.value = true
+      lockPageScroll()
+      return
+    }
+    const imageId = `daily_story_${dateKey}`
+    const ok = await persistStoryImage(imageId, picked.imageExt, picked.imageData)
+    if (seq !== openSeq) return
+    if (!ok) {
+      showToast('图片保存失败，请重试', 'error', 'fa-solid fa-circle-xmark')
+      return
+    }
+    // 写入一条「只有图片、还没有故事」的当天记录，锁住图片与来源路径
+    entry = saveDailyStory(dateKey, {
+      story: '',
+      sourcePath: picked.path,
+      imageId,
+      imageExt: picked.imageExt,
+      match: true,
+      pathRecorded: true,
+    })
+    clearStoryImageCache()
+    refreshDailyStories()
+  }
+  if (seq !== openSeq) return
+  dailyStoryEntry.value = entry
+  dailyStoryPreview.value = entry.imageDataUrl || await readStoryImage(entry.imageId, entry.imageExt)
+  if (seq !== openSeq) return
+  showDailyStory.value = true
+  lockPageScroll()
+}
+
+// 玩家按下「展开」：已有故事直接向右抽出；还没有则先写小故事，写好后再抽出
+const expandStoryPage = async () => {
+  if (storyGenerating.value) return
+  if (dailyStoryEmpty.value) {
+    showToast('今日无事发生，没有可用的图片故事', 'info', 'fa-solid fa-circle-info')
+    return
+  }
+  const entry = dailyStoryEntry.value
+  if (!entry) return
+  if (entry.story) {
+    storyPageOpen.value = true
+    return
+  }
+  const api = typeof window !== 'undefined' ? window.electronAPI : null
+  if (!api?.dailyStory) {
+    showToast('每日图片小故事仅在桌面版可用', 'error', 'fa-solid fa-circle-xmark')
+    return
+  }
+  const dateKey = dailyStoryDate.value
+  const imagePath = entry.sourcePath
+  if (!imagePath) {
+    showToast('这张图片的路径已失效，请删除这一页后重试', 'error', 'fa-solid fa-circle-xmark')
+    return
+  }
+  storyGenerating.value = true
+  storyProgress.value = '正在写今天的小故事…'
+  let offProgress = null
+  try {
+    if (api.onDailyStoryProgress) {
+      offProgress = api.onDailyStoryProgress((text) => { storyProgress.value = text })
+    }
+    const res = await api.dailyStory(imagePath)
+    if (!res?.success) {
+      showToast(res?.error || '小故事生成失败，请重试', 'error', 'fa-solid fa-circle-xmark')
+      return
+    }
+    const saved = saveDailyStory(dateKey, {
+      ...res,
+      imageId: entry.imageId,
+      imageExt: entry.imageExt,
+      sourcePath: entry.sourcePath,
+    })
+    dailyStoryEntry.value = saved
+    refreshDailyStories()
+    storyPageOpen.value = true
+    showToast('流萤写好了今天的小故事', 'success', 'fa-solid fa-book-open')
+  } catch (err) {
+    showToast(err?.message || '生成小故事时出错', 'error', 'fa-solid fa-circle-xmark')
+  } finally {
+    if (offProgress) offProgress()
+    storyGenerating.value = false
+    storyProgress.value = ''
+  }
+}
+// 左页按钮：展开走生成流程，已展开时再点则收起（修复只能展开不能收起的问题）
+const toggleStoryPage = async () => {
+  if (storyGenerating.value) return
+  if (storyPageOpen.value) {
+    storyPageOpen.value = false
+    return
+  }
+  await expandStoryPage()
+}
+// 复制 AI 生成的故事正文到剪贴板
+const copyStoryText = async () => {
+  const text = String(dailyStoryEntry.value?.story || '').trim()
+  if (!text) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    showToast('已复制故事正文', 'success', 'fa-solid fa-copy')
+  } catch (err) {
+    showToast('复制失败，请重试', 'error', 'fa-solid fa-circle-xmark')
+  }
+}
+const closeDailyStory = () => {
+  if (storyGenerating.value) return
+  showDailyStory.value = false
+  unlockPageScroll()
+}
+const deleteDailyStory = () => {
+  if (storyGenerating.value) return
+  removeDailyStory(dailyStoryDate.value)
+  clearStoryImageCache()
+  dailyStoryEntry.value = null
+  dailyStoryPreview.value = ''
+  dailyStoryEmpty.value = false
+  storyPageOpen.value = false
+  refreshDailyStories()
+  showToast('已删除这一页', 'info', 'fa-solid fa-trash')
+}
+
+onBeforeUnmount(() => {
+  unlockPageScroll()
+})
 </script>
 
 <style scoped src="@/assets/styles/notify.css"></style>

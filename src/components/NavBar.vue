@@ -1,5 +1,5 @@
 <template>
-  <nav class="nav-bar">
+  <nav class="nav-bar" :class="{ 'is-night': isNightBg }">
     <!-- 线性图标精灵：24 网格 / 1.75 描边，统一视觉语言（方案 C） -->
     <svg width="0" height="0" class="icon-sprite" aria-hidden="true">
       <symbol id="ic-gamepad" viewBox="0 0 24 24">
@@ -98,9 +98,14 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useBackgroundStore } from '@/config/background'
 
 const router = useRouter()
 const emit = defineEmits(['game-entry-hover'])
+
+// 夜间背景（真实夜间时段自动切换或手动选夜间预设）时，品牌字标改白字以保证可读
+const bgStore = useBackgroundStore()
+const isNightBg = computed(() => bgStore.homeEnabled && bgStore.homePresetId === 'night')
 
 // = 游乐场入口 =
 const goPlay = () => {
@@ -152,8 +157,6 @@ const handleClick = (btn) => {
   const path = routeMap[btn.action]
   if (path) {
     router.push(path)
-  } else {
-    console.log(`暂无该页面: ${btn.action}`)
   }
 }
 </script>

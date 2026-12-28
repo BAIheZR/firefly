@@ -34,11 +34,42 @@
         </div>
       </TransitionGroup>
     </div>
+    <!-- 启动加载层：首次进入首页时先盖住主页，等首页人物模型（3D/Live2D/立绘）就绪后再淡出 -->
+    <Transition name="boot-fade">
+      <div v-if="boot.visible" class="boot-mask" role="status" aria-live="polite">
+        <div class="boot-card">
+          <div class="boot-fireflies">
+            <i></i><i></i><i></i>
+          </div>
+          <div class="boot-title">萤养日记</div>
+          <div class="boot-tip">{{ boot.text }}</div>
+          <div class="boot-bar" :class="{ 'is-indeterminate': boot.progress <= 0 }">
+            <span class="boot-bar-fill" :style="boot.progress > 0 ? { width: boot.progress + '%' } : null"></span>
+          </div>
+          <div class="boot-pct">{{ boot.progress > 0 ? boot.progress + '%' : '加载中' }}</div>
+        </div>
+      </div>
+    </Transition>
+    <!-- 开场剧情：加载层收起后首次进入主界面时播放（可跳过，设置页可重看） -->
+    <DiaryIntro
+      v-if="diaryIntro.open"
+      :reward="diaryIntro.reward"
+      @finish="onDiaryIntroFinish"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import { boot, bootReady, bootForceClose, BOOT_TIMEOUT_MS } from './utils/bootGate'
+import DiaryIntro from './components/DiaryIntro.vue'
+import {
+  diaryIntro,
+  openDiaryIntro,
+  hasSeenDiaryIntro,
+  markDiaryIntroSeen,
+} from './utils/diaryIntro'
 import { useGoldStore } from './config/gold'
 import { useInventoryStore, getBuffMultiplier, changeAffection, getBaseActionCap } from './config/inventory'
 import { useTasksStore } from './config/tasks'
@@ -48,6 +79,7 @@ import { useSaveSlotsStore } from './config/saveSlots'
 import { useMultiplayerStore } from './config/multiplayer'
 import { clearCurrentChat } from './services/chatHistory'
 import { startAutoSave, stopAutoSave, runAutoSave, isExitAutoSaveEnabled } from './services/autoSave'
+import { startStoryPrefetch, stopStoryPrefetch } from './services/storyPrefetch'
 import { playSfx } from './utils/sfx'
 import MiniPlayer from './components/MiniPlayer.vue'
 import GreetingToast from './components/GreetingToast.vue'
@@ -69,6 +101,9 @@ const bgStore = useBackgroundStore()
 const audioStore = useAudioSettingsStore()
 // 联机 store：只为「从后台回前台自动重连」挂一个监听（见 onVisibility）
 const mp = useMultiplayerStore()
+// 启动加载门：路由就绪后判断「是不是停在首页」——首页要等人物模型；别的路由没有首页模型可等
+const router = useRouter()
+let bootTimer = null
 
 // 存档槽：同步确定当前槽位（首次无存档时显示选择界面）
 const saveSlots = useSaveSlotsStore()
@@ -89,6 +124,40 @@ if (initResult.needSelect) {
   tasksStore.loadData()  // 加载任务数据，避免其它页面 addStat 时以默认空状态覆盖已领取记录
   bgStore.loadData()     // 加载全局背景设置
   audioStore.init()      // 加载用户音量并应用到全局 audio（BGM）
+}
+
+//  开场剧情（首次进入主界面时播放） 
+// 触发条件：启动加载层已收起 + 条款已同意 + 不在存档选择页 + 停在首页 + 本存档还没看过。
+// 任意一条暂时不满足就等它满足（比如首次启动要先同意条款 / 先创建存档槽）。
+let introAutoTimer = null
+const tryAutoOpenDiaryIntro = () => {
+  if (diaryIntro.open) return
+  if (!boot.done || boot.visible) return
+  if (agreementVisible.value) return
+  if (saveSlots.showSelector) return
+  if (router.currentRoute.value.path !== '/') return
+  if (hasSeenDiaryIntro()) return
+  // 等启动加载层淡出收尾（0.5s 过渡）再开场，衔接更顺（重复排程会先清掉旧的）
+  if (introAutoTimer) clearTimeout(introAutoTimer)
+  introAutoTimer = setTimeout(() => {
+    introAutoTimer = null
+    if (diaryIntro.open) return
+    if (!boot.done || boot.visible) return
+    if (agreementVisible.value || saveSlots.showSelector) return
+    if (router.currentRoute.value.path !== '/') return
+    if (hasSeenDiaryIntro()) return
+    openDiaryIntro(true) // 首次观看：选项给少量好感
+  }, 560)
+}
+watch(
+  () => [boot.done, boot.visible, agreementVisible.value, saveSlots.showSelector, router.currentRoute.value.path],
+  () => tryAutoOpenDiaryIntro()
+)
+// 开场结束（看完 / 跳过）→ 记下本存档已看过，关闭剧情层
+const onDiaryIntroFinish = () => {
+  markDiaryIntroSeen()
+  diaryIntro.open = false
+  diaryIntro.reward = false
 }
 
 // 行动点恢复：每 3 分钟恢复 1 点（乘「行动点恢复」加成倍率），上限 = 50 + 等级×10，
@@ -191,6 +260,13 @@ const onVisibilityChange = () => {
 }
 
 onMounted(() => {
+  // 启动加载门：首页由 Home 里的人物模型事件放行（见 utils/bootGate.js），这里只做两道兜底：
+  //   ① 非首页路由（比如刷新后直接停在某个游戏页）没有首页模型可等，立刻放行；
+  //   ② 首页模型又慢又迟迟不就绪时，超时强制放行，绝不无限卡在加载层。
+  bootTimer = setTimeout(() => bootReady(), BOOT_TIMEOUT_MS)
+  router.isReady().then(() => {
+    if (router.currentRoute.value.path !== '/') bootForceClose()
+  })
   applyRecovery()  // 启动时补发离线期间恢复的行动点
   recoverTimer = setInterval(applyRecovery, ACTION_RECOVER_INTERVAL)
   affectionTimer = setInterval(() => changeAffection(1), AFFECTION_INTERVAL)
@@ -202,6 +278,8 @@ onMounted(() => {
   window.addEventListener('pointerdown', onGlobalClickSfx, { passive: true })
   // 自动保存：运行期间每 30 分钟一次（常开；未选存档槽时自动跳过）
   startAutoSave()
+  // 后台预写今日小故事：玩家还没点进日记前就按图片写好当天的故事（默认开，设置页可关）
+  startStoryPrefetch()
   // 退出保存：主进程在关窗前拦一下，等这里写完（或 2.5s 超时）才真正退出
   unregisterExitSave = window.electronAPI?.onPrepareExitSave?.(async () => {
     try {
@@ -214,8 +292,11 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  if (bootTimer) { clearTimeout(bootTimer); bootTimer = null }
+  if (introAutoTimer) { clearTimeout(introAutoTimer); introAutoTimer = null }
   if (typeof unregisterExitSave === 'function') unregisterExitSave()
   stopAutoSave()
+  stopStoryPrefetch()
   if (recoverTimer) clearInterval(recoverTimer)
   if (affectionTimer) clearInterval(affectionTimer)
   window.removeEventListener('beforeunload', onAppExit)
@@ -270,5 +351,112 @@ onBeforeUnmount(() => {
 .aff-float-leave-to {
   opacity: 0;
   transform: translateY(-14px);
+}
+
+/* ---------- 启动加载层（纸感主题，与全局主题色一致） ---------- */
+.boot-mask {
+  position: fixed;
+  inset: 0;
+  /* 压过条款 / 存档选择 / 横屏遮罩等启动期浮层（项目里最高 10000） */
+  z-index: 20000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(239, 195, 122, 0.35), transparent 58%),
+    linear-gradient(180deg, #fffaf0 0%, #faf3e3 52%, #eddec4 100%);
+}
+.boot-card {
+  width: min(320px, 80vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 26px 22px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fbf6ea, #f3e6ce);
+  border: 1px solid rgba(200, 152, 46, 0.35);
+  box-shadow: 0 18px 40px rgba(90, 64, 28, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  text-align: center;
+}
+/* 三点萤火：呼吸上浮 */
+.boot-fireflies {
+  position: relative;
+  width: 76px;
+  height: 28px;
+}
+.boot-fireflies i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff3c4 0%, #f0bd62 55%, rgba(239, 195, 122, 0) 100%);
+  box-shadow: 0 0 10px rgba(240, 189, 98, 0.9);
+  animation: boot-fly 2.4s ease-in-out infinite;
+}
+.boot-fireflies i:nth-child(1) { left: 8px; top: 12px; animation-delay: 0s; }
+.boot-fireflies i:nth-child(2) { left: 34px; top: 4px; animation-delay: 0.5s; }
+.boot-fireflies i:nth-child(3) { left: 58px; top: 14px; animation-delay: 1s; }
+@keyframes boot-fly {
+  0%, 100% { transform: translateY(0) scale(0.85); opacity: 0.55; }
+  50% { transform: translateY(-7px) scale(1.15); opacity: 1; }
+}
+.boot-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: var(--c-primary-dark, #1F5C48);
+}
+.boot-tip {
+  font-size: 13px;
+  color: var(--c-text-sub, #6B7B6F);
+  min-height: 18px;
+}
+.boot-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(200, 152, 46, 0.18);
+  box-shadow: inset 0 1px 2px rgba(90, 64, 28, 0.12);
+}
+.boot-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #efc37a, #c8982e);
+  box-shadow: 0 0 8px rgba(200, 152, 46, 0.45);
+  transition: width 0.25s ease;
+}
+/* 还没有具体进度时：不确定态来回走 */
+.boot-bar.is-indeterminate .boot-bar-fill {
+  width: 34%;
+  animation: boot-indeterminate 1.25s ease-in-out infinite;
+}
+@keyframes boot-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(320%); }
+}
+.boot-pct {
+  font-size: 12px;
+  color: var(--c-gold, #C8982E);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+.boot-fade-leave-active {
+  transition: opacity 0.5s ease;
+}
+.boot-fade-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-fireflies i,
+  .boot-bar.is-indeterminate .boot-bar-fill {
+    animation: none;
+  }
+  .boot-bar.is-indeterminate .boot-bar-fill {
+    transform: translateX(90%);
+  }
 }
 </style>

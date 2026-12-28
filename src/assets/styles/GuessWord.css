@@ -519,3 +519,129 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* ===== 腹黑增强：耐心条 / 提示扣费角标 / 剩余机会 / 答错抖动 / 低赏金压迫 ===== */
+
+/* 回合/提示计数在提示过半后变红 */
+.round-badge.is-danger {
+  background: rgba(192, 57, 43, 0.12);
+  color: #c0392b;
+  box-shadow: 0 0 0 1px rgba(192, 57, 43, 0.3) inset;
+}
+
+/* 单人限时：萤宝的耐心条 */
+.guess-timer {
+  margin-bottom: 12px;
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: rgba(155, 123, 255, 0.08);
+  border: 1px solid rgba(155, 123, 255, 0.28);
+}
+.timer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6d4bb8;
+  margin-bottom: 6px;
+}
+.timer-label { display: inline-flex; align-items: center; gap: 6px; }
+.timer-num { font-variant-numeric: tabular-nums; font-size: 13px; }
+.timer-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(109, 75, 184, 0.16);
+  overflow: hidden;
+}
+.timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9b7bff, #7c62dd);
+  transition: width 0.6s linear, background 0.3s ease;
+}
+.guess-timer.is-urgent { border-color: rgba(192, 57, 43, 0.4); background: rgba(192, 57, 43, 0.08); }
+.guess-timer.is-urgent .timer-head { color: #c0392b; }
+.guess-timer.is-urgent .timer-fill {
+  background: linear-gradient(90deg, #e74c3c, #a93226);
+  animation: timer-pulse 0.9s ease-in-out infinite;
+}
+@keyframes timer-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* 提示卡右下角的扣费角标 */
+.hint-card { position: relative; }
+.hint-tax {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #a93226;
+  background: rgba(192, 57, 43, 0.1);
+  border: 1px solid rgba(192, 57, 43, 0.28);
+  white-space: nowrap;
+}
+
+/* 剩余答错机会 */
+.wrong-attempts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px dashed rgba(155, 123, 255, 0.35);
+  font-size: 12px;
+  color: #6b6293;
+}
+.wa-label { font-weight: 700; }
+.wa-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: #e05a6a;
+  background: rgba(224, 90, 106, 0.12);
+  transition: all 0.25s ease;
+}
+.wa-dot.is-used {
+  color: #9aa0a6;
+  background: rgba(120, 120, 120, 0.14);
+  transform: scale(0.9);
+}
+.wa-warn {
+  margin-left: auto;
+  font-weight: 700;
+  color: #c0392b;
+}
+.wrong-attempts.is-last {
+  border-color: rgba(192, 57, 43, 0.45);
+  background: rgba(192, 57, 43, 0.06);
+}
+
+/* 答错：题板抖动 */
+.guess-board.is-shaking { animation: wrong-shake 0.4s ease; }
+@keyframes wrong-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-7px); }
+  30% { transform: translateX(6px); }
+  45% { transform: translateX(-5px); }
+  60% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+/* 赏金见底：压迫文案 */
+.reward-hint.is-low {
+  color: #c0392b;
+  font-weight: 700;
+}
+.reward-hint.is-low b { color: #c0392b; }
+.reward-hint.is-low i { color: #c0392b; }

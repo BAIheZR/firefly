@@ -234,11 +234,13 @@ watch(
 </script>
 
 <style scoped>
+/* 纸感棕金主题（与主页 / 日常页一致）：
+   暖纸底 #fffaf0→#f3e6ce、金色 #efc37a/#f0bd62/#C8982E、棕字 #3a3126/#5c4a30/#8a6a2e */
 .agree-mask {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(20, 40, 35, 0.55);
+  background: rgba(44, 32, 18, 0.55);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -252,10 +254,10 @@ watch(
   width: 100%;
   max-width: 640px;
   max-height: 86vh;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(245, 252, 248, 0.97));
-  border: 1px solid rgba(63, 169, 138, 0.35);
+  background: linear-gradient(180deg, #fffaf0 0%, #fbf4e4 55%, #f3e6ce 100%);
+  border: 1px solid rgba(200, 152, 46, 0.42);
   border-radius: 18px;
-  box-shadow: 0 20px 60px rgba(30, 70, 55, 0.35);
+  box-shadow: 0 24px 60px rgba(90, 64, 28, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -265,8 +267,8 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(63, 169, 138, 0.2);
-  background: linear-gradient(135deg, rgba(63, 169, 138, 0.12), rgba(91, 201, 160, 0.06));
+  border-bottom: 1px solid rgba(200, 152, 46, 0.26);
+  background: linear-gradient(135deg, rgba(239, 195, 122, 0.32), rgba(200, 152, 46, 0.08));
 }
 .agree-title {
   display: flex;
@@ -274,30 +276,30 @@ watch(
   gap: 10px;
   font-size: 16px;
   font-weight: 600;
-  color: #2c5e4a;
+  color: #8a6a2e;
 }
 .agree-title i {
-  color: #3fa98a;
+  color: #c8982e;
 }
 .agree-close {
   width: 30px;
   height: 30px;
   border: none;
   background: transparent;
-  color: #7a8a82;
+  color: #8a7a64;
   border-radius: 50%;
   cursor: pointer;
   font-size: 14px;
   transition: all 0.2s ease;
 }
 .agree-close:hover {
-  background: rgba(231, 76, 60, 0.12);
-  color: #e74c3c;
+  background: rgba(190, 90, 60, 0.14);
+  color: #b5563a;
 }
 /* 数据存储一览 */
 .agree-summary {
-  border-bottom: 1px solid rgba(63, 169, 138, 0.2);
-  background: rgba(63, 169, 138, 0.06);
+  border-bottom: 1px solid rgba(200, 152, 46, 0.22);
+  background: rgba(239, 195, 122, 0.12);
   flex-shrink: 0;
 }
 .agree-summary-head {
@@ -311,17 +313,17 @@ watch(
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
-  color: #2c5e4a;
+  color: #8a6a2e;
 }
 .agree-summary-head span {
   flex: 1;
   text-align: left;
 }
 .agree-summary-head i:first-child {
-  color: #3fa98a;
+  color: #c8982e;
 }
 .agree-summary-head i:last-child {
-  color: #7a8a82;
+  color: #a8946e;
   font-size: 11px;
 }
 .agree-summary-list {
@@ -329,13 +331,13 @@ watch(
   padding: 0 22px 12px 40px;
   font-size: 12px;
   line-height: 1.75;
-  color: #3a4a44;
+  color: #5c4a30;
 }
 .agree-summary-list li {
   margin-bottom: 4px;
 }
 .agree-summary-list b {
-  color: #2c5e4a;
+  color: #8a6a2e;
 }
 .agree-body {
   flex: 1;
@@ -352,21 +354,21 @@ watch(
 .agree-text {
   font-size: 13px;
   line-height: 1.9;
-  color: #3a4a44;
+  color: #3a3126;
 }
 /* 以下样式作用于 v-html 注入的内容，必须用 :deep() 穿透 scoped */
 :deep(.agree-link) {
-  color: #2d8a6e;
+  color: #b08a4a;
   text-decoration: underline;
   cursor: pointer;
 }
 :deep(.agree-link:hover) {
-  color: #1f6e54;
+  color: #8a6a2e;
 }
 :deep(.agree-path) {
   display: inline-block;
-  color: #4a6a5a;
-  background: rgba(63, 169, 138, 0.12);
+  color: #6b5433;
+  background: rgba(200, 152, 46, 0.14);
   padding: 1px 5px;
   border-radius: 3px;
   cursor: pointer;
@@ -375,50 +377,50 @@ watch(
   transition: background 0.2s ease;
 }
 :deep(.agree-path:hover) {
-  background: rgba(63, 169, 138, 0.28);
+  background: rgba(200, 152, 46, 0.3);
   text-decoration: underline;
 }
-/* 关键章节（第七章免责声明）高亮：加粗变红 + 左侧红线 */
+/* 关键章节（第七章免责声明）高亮：加粗变红 + 左侧红线（暖红，与纸感底色协调） */
 :deep(.agree-key-section) {
   font-weight: 600;
-  color: #c0392b;
-  background: rgba(231, 76, 60, 0.06);
+  color: #b23a2a;
+  background: rgba(178, 58, 42, 0.06);
   padding: 10px 14px;
-  border-left: 3px solid #e74c3c;
+  border-left: 3px solid #c0563a;
   border-radius: 0 8px 8px 0;
   margin: 10px 0;
 }
 .agree-footer {
   padding: 14px 20px;
-  border-top: 1px solid rgba(63, 169, 138, 0.2);
-  background: rgba(255, 255, 255, 0.6);
+  border-top: 1px solid rgba(200, 152, 46, 0.24);
+  background: rgba(255, 250, 240, 0.72);
 }
 .agree-check {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #3a4a44;
+  color: #5c4a30;
   cursor: pointer;
   user-select: none;
 }
 /* 关键章节单独确认框：红色强调 */
 .agree-key-check {
-  color: #c0392b;
+  color: #b23a2a;
   font-weight: 600;
   margin-bottom: 6px;
 }
 .agree-key-check input[type='checkbox'] {
-  accent-color: #e74c3c;
+  accent-color: #c0563a;
 }
 .agree-check.disabled {
-  color: #a0aba4;
+  color: #b5a88f;
   cursor: not-allowed;
 }
 .agree-check input[type='checkbox'] {
   width: 16px;
   height: 16px;
-  accent-color: #3fa98a;
+  accent-color: #c8982e;
   cursor: pointer;
 }
 .agree-check.disabled input[type='checkbox'] {
@@ -426,7 +428,7 @@ watch(
 }
 .agree-hint {
   font-size: 11px;
-  color: #e74c3c;
+  color: #b23a2a;
   font-style: normal;
   margin-left: 4px;
 }
@@ -447,26 +449,27 @@ watch(
 /* 次要按钮：不同意（给出拒绝出口） */
 .agree-btn.ghost {
   background: transparent;
-  border: 1px solid rgba(63, 169, 138, 0.45);
-  color: #4a6a5a;
+  border: 1px solid rgba(176, 138, 74, 0.55);
+  color: #8a6a2e;
   cursor: pointer;
   margin-right: 10px;
 }
 .agree-btn.ghost:hover {
-  background: rgba(63, 169, 138, 0.12);
+  background: rgba(239, 195, 122, 0.22);
 }
 .agree-btn.primary {
-  background: rgba(160, 171, 164, 0.4);
-  color: #c2ccc6;
+  background: rgba(190, 176, 150, 0.4);
+  color: #bdb09a;
 }
 .agree-btn.primary.active {
-  background: linear-gradient(135deg, #3fa98a, #5bc9a0);
-  color: #fff;
+  background: linear-gradient(145deg, #f0bd62, #c98f3a);
+  color: #38280e;
   cursor: pointer;
+  box-shadow: 0 4px 12px rgba(176, 138, 74, 0.3);
 }
 .agree-btn.primary.active:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(63, 169, 138, 0.4);
+  box-shadow: 0 6px 18px rgba(176, 138, 74, 0.42);
 }
 
 /* = 移动端：条款弹窗要能在窄屏完整阅读并点到「同意」 = */
@@ -474,7 +477,7 @@ watch(
   .agree-mask {
     padding: 10px;
     /* 移动端已全局关闭毛玻璃，加深遮罩保证对比度 */
-    background: rgba(20, 40, 35, 0.72);
+    background: rgba(44, 32, 18, 0.72);
   }
 
   .agree-panel {

@@ -86,6 +86,16 @@
   opacity: 0.75;
 }
 
+/* 夜间背景：品牌中英文改白字，深色底上才看得清 */
+.nav-bar.is-night .nav-brand-cn {
+  color: #fff;
+}
+
+.nav-bar.is-night .nav-brand-en {
+  color: rgba(255, 255, 255, 0.82);
+  opacity: 1;
+}
+
 /* 给木按钮与它的下拉菜单：菜单要锚在这个包裹层上，而不是整个 nav-left */
 .nav-give {
   position: relative;

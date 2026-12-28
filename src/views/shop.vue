@@ -1,238 +1,173 @@
 <template>
-  <div class="warehouse">
-    <div class="warehouse-body">
-      <button v-if="!embedded" class="back-btn" title="返回主页" @click="goBack">
-        <i class="fa-solid fa-arrow-left"></i>
-        <span>返回</span>
-      </button>
-      <div v-if="!embedded" class="shop-title">商店</div>
+  <div class="shop-page" :class="{ embedded }">
+    <div class="shop-container">
+      <ShopHeader :embedded="embedded" />
 
-      <!-- 金币 + 仓库图标（嵌进背包时由外壳统一显示金币，这里不再重复） -->
-      <div v-if="!embedded" class="top-actions">
-        <div class="gold-display" title="金币">
-          <i class="fa-solid fa-coins"></i>
-          <span>{{ goldStore.currentGold }}</span>
+      <ShopCategoryNav
+        :items="allItems"
+        :category="category"
+        :search="search"
+        :sort="sort"
+        :view="view"
+        @update:category="category = $event"
+        @update:search="search = $event"
+        @update:sort="sort = $event"
+        @update:view="view = $event"
+      />
+
+      <div class="shop-layout">
+        <section class="shop-main">
+          <div v-if="!filtered.length" class="shop-empty">
+            <i class="fa-solid fa-box-open"></i>
+            <p v-if="search.trim()">没找到和「{{ search.trim() }}」有关的东西</p>
+            <p v-else>这个分类暂时空空如也</p>
+            <button type="button" class="shop-empty-btn" @click="resetFilter">看看全部商品</button>
+          </div>
+
+          <div v-else-if="view === 'card'" class="shop-card-grid">
+            <ShopItemCard
+              v-for="it in filtered"
+              :key="it.id"
+              :item="it"
+              :affection="store.affection"
+              :selected="selectedId === it.id"
+              @select="onSelect"
+              @buy="onQuickBuy"
+            />
+          </div>
+
+          <div v-else class="shop-list">
+            <ShopItemRow
+              v-for="it in filtered"
+              :key="it.id"
+              :item="it"
+              :affection="store.affection"
+              :selected="selectedId === it.id"
+              @select="onSelect"
+              @buy="onQuickBuy"
+            />
+          </div>
+        </section>
+
+        <div v-if="detailOpen" class="shop-detail-backdrop" @click="closeDetail"></div>
+        <div class="shop-detail-col" :class="{ open: detailOpen }">
+          <ShopItemDetail :item="selectedItem" :affection="store.affection" @close="closeDetail" />
         </div>
-        <button v-if="!embedded" class="warehouse-btn" title="仓库" @click="goWarehouse">
-          <i class="fa-solid fa-warehouse"></i>
-        </button>
-      </div>
-
-      <!-- 标签页 -->
-      <div class="nav">
-        <el-tabs v-model="activeName" class="demo-tabs">
-          <el-tab-pane label="物品" name="first">
-            
-            <ViewSwitcher v-model="itemView" :options="viewOptions">
-              <template #default="{ current }">
-                <div v-if="current === 'card'" key="card" class="item-cards">
-                  <el-popover v-for="item in itemData" :key="item.id" title="效果" :content="item.decs2 || item.desc" placement="top" trigger="click" :width="220" popper-class="gold-popover">
-                    <template #reference>
-                      <div class="item-card">
-                        <div class="card-icon">
-                          <img v-if="isImg(item.icon)" :src="item.icon" :alt="item.name" class="item-img" />
-                          <i v-else :class="item.icon || 'fa-solid fa-box'"></i>
-                        </div>
-                        <div class="card-name">{{ item.name }}</div>
-                        <div class="card-desc">{{ item.desc }}</div>
-                        <div class="card-price">
-                          <i class="fa-solid fa-coins"></i>
-                          <span v-if="hasDiscount(item)" class="price-was">{{ item.price }}</span>
-                          <span :class="{ 'price-now': hasDiscount(item) }">{{ finalPrice(item) }}</span>
-                        </div>
-                        <button class="buy-btn" @click.stop="handleBuy(item)">购买</button>
-                      </div>
-                    </template>
-                  </el-popover>
-                </div>
-                <!-- 列表式 -->
-                <div v-else key="list" class="item-list">
-                  <el-popover v-for="item in itemData" :key="item.id" title="效果" :content="item.decs2 || item.desc" placement="top" trigger="click" :width="220" popper-class="gold-popover">
-                    <template #reference>
-                      <div class="list-item">
-                        <div class="list-icon">
-                          <img v-if="isImg(item.icon)" :src="item.icon" :alt="item.name" class="item-img" />
-                          <i v-else :class="item.icon || 'fa-solid fa-box'"></i>
-                        </div>
-                        <div class="list-info">
-                          <div class="list-name">{{ item.name }}</div>
-                          <div class="list-desc">{{ item.desc }}</div>
-                        </div>
-                        <div class="list-price">
-                          <i class="fa-solid fa-coins"></i>
-                          <span v-if="hasDiscount(item)" class="price-was">{{ item.price }}</span>
-                          <span :class="{ 'price-now': hasDiscount(item) }">{{ finalPrice(item) }}</span>
-                        </div>
-                        <button class="list-buy-btn" @click.stop="handleBuy(item)">购买</button>
-                      </div>
-                    </template>
-                  </el-popover>
-                </div>
-              </template>
-            </ViewSwitcher>
-          </el-tab-pane>
-
-          <el-tab-pane label="服装" name="second">
-            <ViewSwitcher v-model="clothingView" :options="viewOptions">
-              <template #toolbar>
-                <div class="clothing-controls">
-                  <el-switch
-                    v-model="clothingBuyDisabled"
-                    
-                  />
-                  <span class="clothing-status-text">
-                    {{ clothingBuyDisabled ? '不可购买服装显示' : '可购买服装显示' }}
-                  </span>
-                </div>
-              </template>
-              <template #default="{ current }">
-                <div v-if="current === 'card'" key="card" class="clothing-cards">
-                  <el-popover v-for="item in clothingData" :key="item.id" title="效果" :content="item.decs2 || item.desc" placement="top" trigger="click" :width="220" popper-class="gold-popover">
-                    <template #reference>
-                      <div class="clothing-card">
-                        <div class="clothing-portrait">
-                          <img v-if="isImg(item.icon)" :src="item.icon" :alt="item.name" class="portrait-img" :class="{ 'portrait-img-xbd': item.id === 102 }" />
-                          <div v-else class="portrait-fallback">
-                            <i :class="item.icon || 'fa-solid fa-shirt'"></i>
-                          </div>
-                          <div v-if="isOwned(item)" class="owned-badge">已拥有</div>
-                        </div>
-                        <div class="clothing-name">{{ item.name }}</div>
-                        <div class="clothing-footer">
-                          <div class="clothing-price">
-                            <i class="fa-solid fa-coins"></i>
-                            <span v-if="hasDiscount(item)" class="price-was">{{ item.price }}</span>
-                            <span :class="{ 'price-now': hasDiscount(item) }">{{ finalPrice(item) }}</span>
-                          </div>
-                          <button class="clothing-buy-btn" @click.stop="handleBuy(item)" :disabled="clothingBuyDisabled && isOwned(item)">
-                            {{ isOwned(item) ? '已拥有' : '购买' }}
-                          </button>
-                        </div>
-                      </div>
-                    </template>
-                  </el-popover>
-                </div>
-                <div v-else key="list" class="item-list">
-                  <el-popover v-for="item in clothingData" :key="item.id" title="效果" :content="item.decs2 || item.desc" placement="top" trigger="click" :width="220" popper-class="gold-popover">
-                    <template #reference>
-                      <div class="list-item">
-                        <div class="list-icon">
-                          <img v-if="isImg(item.icon)" :src="item.icon" :alt="item.name" class="item-img" />
-                          <i v-else :class="item.icon || 'fa-solid fa-shirt'"></i>
-                        </div>
-                        <div class="list-info">
-                          <div class="list-name">{{ item.name }}</div>
-                          <div class="list-desc">{{ item.desc }}</div>
-                        </div>
-                        <div class="list-price">
-                          <i class="fa-solid fa-coins"></i>
-                          <span v-if="hasDiscount(item)" class="price-was">{{ item.price }}</span>
-                          <span :class="{ 'price-now': hasDiscount(item) }">{{ finalPrice(item) }}</span>
-                        </div>
-                        <button class="list-buy-btn" @click.stop="handleBuy(item)" :disabled="clothingBuyDisabled && isOwned(item)">购买</button>
-                      </div>
-                    </template>
-                  </el-popover>
-                </div>
-              </template>
-            </ViewSwitcher>
-          </el-tab-pane>
-        </el-tabs>
       </div>
     </div>
-
-    <!-- 购买确认框 -->
-    <ConfirmDialog
-      v-model="showConfirm"
-      title="提示"
-      message="确定购买此物品？"
-      confirm-text="确定"
-      @confirm="confirmBuy"
-    />
   </div>
 </template>
 
 <script setup>
-import { useRouter, useRoute } from 'vue-router'
-import { ref, computed } from 'vue'
-import ViewSwitcher from '@/components/ViewSwitcher.vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useInventoryStore } from '@/config/inventory'
 import { useGoldStore } from '@/config/gold'
 import { applyShopDiscount } from '@/config/affectionUnlocks'
-import { ElMessageBox } from 'element-plus'
-import { goBackOrHome } from '@/utils/nav'
+import { ElMessage } from 'element-plus'
+import ShopHeader from '@/components/shop/ShopHeader.vue'
+import ShopCategoryNav from '@/components/shop/ShopCategoryNav.vue'
+import ShopItemCard from '@/components/shop/ShopItemCard.vue'
+import ShopItemRow from '@/components/shop/ShopItemRow.vue'
+import ShopItemDetail from '@/components/shop/ShopItemDetail.vue'
+import { isClothing, shopCategoryOf, affectionScore } from '@/components/shop/shopItem'
 
-const router = useRouter()
 const route = useRoute()
 // 作为「背包」的子页嵌入时，隐藏自己的返回键与标题（由 Bag.vue 提供外壳）
 const embedded = computed(() => route.path.startsWith('/bag'))
+
 const store = useInventoryStore()
 const goldStore = useGoldStore()
 
-// 商品实际售价（含好感度阶段折扣）。
-// ★ 必须和 inventory.buyItem 里用的是同一个 applyShopDiscount ——
-//   两边算法不一致就会出现「看着便宜、扣的是原价」（2026-10-09）
-const finalPrice = (item) => applyShopDiscount(item?.price || 0, store.affection)
-// 是否真的打了折 —— 决定「原价划掉 + 折后价高亮」这一组要不要出现。
-// 没折扣时只显示一个价格，别给玩家看一个划掉的原价徒增困惑
-const hasDiscount = (item) => finalPrice(item) < (item?.price || 0)
+// 商品数据仍来自 inventory store（物品在前、服装在后），这里不改数据只做展示派生
+const allItems = computed(() => [...store.shopItems('item'), ...store.shopItems('clothing')])
 
-// 判断 icon 是否为图片（非字体图标）
-const isImg = (icon) => icon && !icon.startsWith('fa')
+const category = ref('all')
+const search = ref('')
+const sort = ref('default')
+const view = ref('card')
 
-const activeName = ref('first')
+// 分类 / 搜索 / 排序全部在前端派生
+const filtered = computed(() => {
+  const kw = search.value.trim().toLowerCase()
+  let list = allItems.value.filter((it) => {
+    if (category.value !== 'all' && shopCategoryOf(it) !== category.value) return false
+    if (kw) {
+      const hay = `${it.name || ''} ${it.desc || ''}`.toLowerCase()
+      if (!hay.includes(kw)) return false
+    }
+    return true
+  })
+  const priceOf = (it) => applyShopDiscount(it.price || 0, store.affection)
+  if (sort.value === 'price-asc') list = [...list].sort((a, b) => priceOf(a) - priceOf(b))
+  else if (sort.value === 'price-desc') list = [...list].sort((a, b) => priceOf(b) - priceOf(a))
+  else if (sort.value === 'affection-desc') list = [...list].sort((a, b) => affectionScore(b) - affectionScore(a))
+  return list
+})
 
-const viewOptions = [
-  { label: '卡片', value: 'card' },
-  { label: '列表', value: 'list' }
-]
-const itemView = ref('card')
-const clothingView = ref('card')
+const selectedId = ref(null)
+const detailOpen = ref(false)
 
-// 服装购买开关：true=禁止购买已拥有的（按钮禁用）/ false=允许购买所有（含重复警告）
-const clothingBuyDisabled = ref(false)
+// 选中项若被筛选 / 搜索过滤掉了，自动落到当前列表第一件
+watch(
+  filtered,
+  (list) => {
+    if (!list.length) return
+    if (!list.some((it) => it.id === selectedId.value)) {
+      selectedId.value = list[0].id
+    }
+  },
+  { immediate: true }
+)
 
-const itemData = computed(() => store.shopItems('item'))
-const clothingData = computed(() => store.shopItems('clothing'))
+const selectedItem = computed(() => {
+  const inList = filtered.value.find((it) => it.id === selectedId.value)
+  if (inList) return inList
+  return filtered.value[0] || null
+})
 
-const goBack = () => goBackOrHome(router)
+const onSelect = (item) => {
+  selectedId.value = item.id
+  detailOpen.value = true
+}
 
-const handleBuy = (item) => {
-  // 服装且已拥有 → 弹出警告
-  if (item.category === 'clothing' && (store.inventory[item.id] || 0) > 0) {
-    ElMessageBox.alert('您已拥有该服装，不可重复购买！', '提示', {
-      confirmButtonText: '知道了',
-      type: 'warning',
-    })
+const closeDetail = () => {
+  detailOpen.value = false
+}
+
+const resetFilter = () => {
+  category.value = 'all'
+  search.value = ''
+  sort.value = 'default'
+}
+
+// 卡片 / 列表上的快捷购买：服装已拥有则穿戴，否则直接买 1 件并轻提示
+const onQuickBuy = (item) => {
+  selectedId.value = item.id
+
+  if (isClothing(item)) {
+    const owned = (store.inventory[item.id] || 0) > 0
+    if (owned) {
+      if (store.equippedClothingId === item.id) {
+        ElMessage.info(`已经在穿「${item.name}」啦`)
+        return
+      }
+      const res = store.equipClothing(item.id)
+      if (res.success) ElMessage.success(res.msg)
+      else ElMessage.warning(res.msg || '穿戴失败')
+      return
+    }
+  }
+
+  const price = applyShopDiscount(item.price || 0, store.affection)
+  if (goldStore.currentGold < price) {
+    ElMessage.warning(`金币不足，还差 ${price - goldStore.currentGold} 金币`)
     return
   }
-  // 正常弹出确认框
-  confirmItem.value = item
-  showConfirm.value = true
+  // buyItem 内部已按同一折扣扣费、写任务统计，失败会自己 alert，这里只负责成功提示
+  const ok = store.buyItem(item.id, 1)
+  if (ok) ElMessage.success(`已购买「${item.name}」`)
 }
-
-const showConfirm = ref(false)
-const confirmItem = ref(null)
-
-const confirmBuy = () => {
-  if (confirmItem.value) {
-    store.buyItem(confirmItem.value.id, 1)
-    confirmItem.value = null
-  }
-}
-
-const goWarehouse = () => {
-  router.push('/warehouse')
-}
-const isOwned = (item) => {
-  // 仅服装类
-  if (item.category === 'clothing') {
-    return (store.inventory[item.id] || 0) > 0
-  }
-  return false
-}
-
 </script>
 
 <style scoped src="@/assets/styles/shop.css"></style>

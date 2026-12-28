@@ -1,6 +1,6 @@
 // 开箱（抽卡箱子）引擎
 //  基础概率 
-export const BASE_RATES = {
+const BASE_RATES = {
   clothing: 3,   // 服装
   decoration: 7, // 装饰品
   item: 40,      // 一般物品
@@ -11,7 +11,7 @@ export const BASE_RATES = {
 export const EXTRA_CHEST_RATE = 5
 
 //  金币分段 
-export const GOLD_TIERS = [
+const GOLD_TIERS = [
   { min: 100,   max: 1000,  rate: 50 },
   { min: 1000,  max: 2000,  rate: 15 },
   { min: 2000,  max: 5000,  rate: 10 },
@@ -23,10 +23,10 @@ export const GOLD_TIERS = [
 ]
 
 // 分段概率合计（应恒为 100，供自测断言）
-export const GOLD_TIER_RATE_TOTAL = GOLD_TIERS.reduce((s, t) => s + t.rate, 0)
+const GOLD_TIER_RATE_TOTAL = GOLD_TIERS.reduce((s, t) => s + t.rate, 0)
 
 // 按分段表抽一次金币金额
-export function rollGold() {
+function rollGold() {
   let r = Math.random() * GOLD_TIER_RATE_TOTAL
   for (const t of GOLD_TIERS) {
     if ((r -= t.rate) < 0) return randInt(t.min, t.max)
@@ -37,7 +37,7 @@ export function rollGold() {
 }
 
 // 运气值对稀有档的最大加成（100% 运气 → 稀有档概率翻倍上限）
-export const LUCK_MAX_BONUS = 1
+const LUCK_MAX_BONUS = 1
 
 //  箱子定义 
 // price：单价；name/icon：展示用
@@ -56,7 +56,7 @@ export function getAllChests() {
 
 //  概率计算 
 // 读取运气值（0 起无上限，按百分比口径 100 = +100%），返回非负数字
-export function normalizeLuck(luck) {
+function normalizeLuck(luck) {
   const v = Number(luck)
   if (!Number.isFinite(v) || v <= 0) return 0
   return v
@@ -151,7 +151,7 @@ function pick(arr) {
 }
 
 // 抽一次结果（不含额外开箱判定）
-export function rollOnce(luck = 0, pools = {}) {
+function rollOnce(luck = 0, pools = {}) {
   const rates = computeRates(luck)
   const total = rates.clothing + rates.decoration + rates.item + rates.gold
   let r = Math.random() * total

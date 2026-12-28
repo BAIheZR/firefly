@@ -2,10 +2,10 @@
 import { ref } from 'vue'
 
 // 与 CSS 里的 @media (max-width: 768px) 保持严格一致 —— 改一处必须改另一处
-export const MOBILE_BREAKPOINT = 768
+const MOBILE_BREAKPOINT = 768
 
 // 「矮视口」断点：手机横屏时可用高度只有 350~430px，与各游戏页 CSS 的 @media (max-height: 620px) 保持一致
-export const SHORT_VIEWPORT_PX = 620
+const SHORT_VIEWPORT_PX = 620
 
 const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || ''
 

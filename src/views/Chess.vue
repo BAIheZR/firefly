@@ -5,6 +5,9 @@
         <div class="chess-top">
           <h2 class="chess-title">
             <i class="fa-solid fa-chess"></i> 五子棋
+            <span v-if="!isMp" class="ai-mood" :class="aiMoodClass">
+              <i class="fa-solid fa-fire"></i> {{ aiMoodText }}
+            </span>
             <span v-if="isMp" class="mp-badge"><i class="fa-solid fa-tower-broadcast"></i> 联机</span>
             <span v-if="isWatcher" class="mp-badge is-watch"><i class="fa-solid fa-eye"></i> 观战中</span>
           </h2>
@@ -88,7 +91,11 @@
         </div>
 
         <!-- 棋盘（联机为 32 路大棋盘，格宽固定、容器可滚动拖动） -->
-        <div class="board-wrap" :class="{ 'is-mp': isMp }" ref="boardWrapEl">
+        <div
+          class="board-wrap"
+          :class="{ 'is-mp': isMp, 'is-thinking': state === 'ai' && !isMp }"
+          ref="boardWrapEl"
+        >
           <div
             class="board"
             :style="{ '--cell': CELL_PX + 'px', '--size': boardSize }"
@@ -124,20 +131,30 @@
                   class="stone stone-white"
                   :class="{ justmoved: lastMove && lastMove[0] === r-1 && lastMove[1] === c-1 }"
                 ></div>
-                <!-- 悬浮预览 -->
+                <!-- 悬浮预览（腹黑认真模式下隐藏，逼你真的想清楚再落子） -->
                 <div
-                  v-else-if="hoverCell && hoverCell[0] === r-1 && hoverCell[1] === c-1 && canPlaceNow"
+                  v-else-if="hoverCell && hoverCell[0] === r-1 && hoverCell[1] === c-1 && showHoverPreview"
                   class="stone stone-preview"
                   :class="myColor === HUMAN ? 'stone-black' : 'stone-white'"
                 ></div>
               </div>
             </template>
           </div>
+          <!-- 压迫层：萤宝思考时压暗棋盘并锁住落子（纯视觉，点击本来就会被 canPlaceNow 拦掉） -->
+          <div v-if="state === 'ai' && !isMp" class="board-lock" aria-hidden="true">
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            <span>萤宝正在计算你的破绽…</span>
+          </div>
         </div>
 
         <!-- 结束蒙层 -->
         <Transition name="fade">
-          <div v-if="state === 'over'" class="result-overlay" @click="closeOverlay">
+          <div
+            v-if="state === 'over'"
+            class="result-overlay"
+            :class="{ 'is-ai-win': !isMp && winner === AI }"
+            @click="closeOverlay"
+          >
             <div class="result-card" @click.stop>
               <div class="result-title" :class="resultTypeClass">
                 <i :class="displayIcon"></i>
@@ -145,6 +162,10 @@
               </div>
               <div class="result-sub">
                 {{ resultSub }}
+              </div>
+              <div v-if="!isMp && winner === AI" class="result-taunt">
+                <i class="fa-solid fa-face-grin-squint-tears"></i>
+                {{ resultTaunt }}
               </div>
               <div class="result-btns">
                 <button
@@ -184,15 +205,14 @@ import {
 } from '@/utils/gomoku'
 import {
   loadProfile, recordOpening, recordGame, describeProfile,
-  loadAdaptive, saveAdaptive,
+  loadAdaptive, saveAdaptive, analyzeProfile, currentWinStreak,
 } from '@/utils/gomokuProfile'
 import { getChessGreeting } from '@/config/greetings'
 // 五子棋场景人物图（src/images/game/chess）
+// dy.jpeg = 得意、hx.jpeg = 坏笑（脚本/弹幕里按首字母命名），hello.png 用于打招呼
 import chessHello from '@/images/game/chess/hello.png'
-import chessGood from '@/images/game/chess/good.png'
-import chessYouVotor from '@/images/game/chess/you_votor.png'
-import chessVotor from '@/images/game/chess/votor.png'
-import chessWait from '@/images/game/chess/wait.png'
+import chessDy from '@/images/game/chess/dy.jpeg'
+import chessHx from '@/images/game/chess/hx.jpeg'
 
 const route = useRoute()
 const router = useRouter()
@@ -202,7 +222,9 @@ const mp = useMultiplayerStore()
 
 // 基准档固定为「平常」：难度不再交给玩家选，AI 的实际强度由对手画像自适应升降
 // （utils/gomoku.js 的 resolveProfile 在这个基准档上做 tierShift）
+// 加强：玩家连赢 WIN_STREAK_BOOST 局时基准直接提到 hard；连输时仍按画像降档（tierShift=-1）放水，保留「输得越多 AI 越放水」
 const BASE_DIFFICULTY = 'normal'
+const WIN_STREAK_BOOST = 2
 const GAME_COST_AP = 5          // 单人每局消耗 5 行动点（联机不消耗）
 const PER_MOVE_GOLD = 5          // 每下一步赚 5
 const WIN_BONUS_GOLD = 500       // 获胜额外奖励
@@ -346,13 +368,13 @@ const bubbleVisible = ref(false)
 let hideBubbleTimer = null
 function sceneImg(scene) {
   switch (scene) {
-    case 'you_votor': return chessYouVotor
-    case 'votor':     return chessVotor
-    case 'wait':      return chessWait
-    case 'good':
+    case 'you_votor': return chessHx   // 玩家赢了：萤宝嘴硬坏笑
+    case 'votor':     return chessDy   // 萤宝赢了：得意
+    case 'good':      return chessDy
     case 'think':
     case 'draw':
-    case 'place_after': return chessGood
+    case 'place_after':
+    case 'wait':      return chessHx   // 思考 / 挑衅 / 催促：坏笑
     case 'hello':
     default:          return chessHello
   }
@@ -423,7 +445,7 @@ const stateLabel = computed(() => {
   if (state.value === 'ai')     return '萤宝思考中…（白）'
   if (winner.value === 'draw')  return '和棋'
   if (winner.value === HUMAN)   return '恭喜，你胜利了！'
-  if (winner.value === AI)      return '萤宝获胜，需要再来一把吗'
+  if (winner.value === AI)      return '萤宝获胜，宝宝这就认输啦？'
   return ''
 })
 
@@ -452,11 +474,49 @@ const profileHint = computed(() => {
   return describeProfile(profile.value)
 })
 
+// 当前基准档（C2 连胜加压）：自适应开启且玩家最近连赢 ≥WIN_STREAK_BOOST 局 → 基准直接提到 hard；
+// 连输时仍交给 gomokuProfile 的 tierShift=-1 降档放水，所以「输得越多 AI 越放水」保留不变
+const baseDifficulty = computed(() => {
+  if (isMp.value || !adaptive.value) return BASE_DIFFICULTY
+  return currentWinStreak(profile.value) >= WIN_STREAK_BOOST ? 'hard' : BASE_DIFFICULTY
+})
+
+// 萤宝当前模式（界面徽章）：能直观看出 AI 现在是认真 / 放水 / 玩闹
+const aiMood = computed(() => {
+  if (!adaptive.value) return 'normal'
+  const streak = currentWinStreak(profile.value)
+  if (streak >= WIN_STREAK_BOOST) return 'hunt'
+  const a = analyzeProfile(profile.value)
+  if (a.ready && a.tierShift < 0) return 'soft'
+  if (a.ready && a.tierShift > 0) return 'hunt'
+  return 'play'
+})
+const aiMoodText = computed(() => ({
+  hunt: '萤宝 · 认真腹黑模式',
+  soft: '萤宝 · 放水模式',
+  play: '萤宝 · 玩闹模式',
+  normal: '萤宝 · 平常模式',
+}[aiMood.value]))
+const aiMoodClass = computed(() => `is-${aiMood.value}`)
+
+// 腹黑认真模式隐藏落子预览，逼玩家自己算清再落子
+const showHoverPreview = computed(() => canPlaceNow.value && aiMood.value !== 'hunt')
+
 const resultTitle = computed(() => {
   if (winner.value === 'draw') return '和棋'
   if (winner.value === HUMAN) return `你胜利了！奖励 +${WIN_BONUS_GOLD} 金币`
-  if (winner.value === AI) return '萤宝获胜，需要再来一把吗'
+  if (winner.value === AI) return '萤宝获胜，宝宝这就认输啦？'
   return ''
+})
+// 输给萤宝时的一句腹黑挑衅（按步数轮换，避免每局同一句）
+const resultTaunt = computed(() => {
+  const lines = [
+    '宝宝又输啦，这盘我还没下够呢',
+    '再来一局？放心，下一局我会下手轻一点的（才怪）',
+    '输得这么干脆，宝宝是不是故意让我的呀？',
+    '你的路数我全看穿了，下次记得换个开局哦',
+  ]
+  return lines[moveCount.value % lines.length]
 })
 const mpResultTitle = computed(() => {
   if (winner.value === 'draw') return '和棋'
@@ -679,10 +739,12 @@ function scheduleResult(delayMs) {
   }, delayMs)
 }
 
-// AI 至少思考 1.5s（仅单人）
-const AI_THINK_MIN_MS = 1500
+// AI 思考拖延（仅单人，C7）：至少 1.6s，并在 1.6~2.8s 之间随机取一个「慢慢想」的时长，制造压迫感
+const AI_THINK_MIN_MS = 1600
+const AI_THINK_EXTRA_MAX_MS = 1200
 function runAI() {
-  const thinkStarted = Date.now()
+  const thinkStart = Date.now()
+  const targetMs = AI_THINK_MIN_MS + Math.floor(Math.random() * AI_THINK_EXTRA_MAX_MS)
   const switchTimer = setTimeout(() => {
     if (state.value === 'ai') keepBubble('think')
   }, 800)
@@ -690,7 +752,7 @@ function runAI() {
     if (switchTimer) clearTimeout(switchTimer)
     if (state.value !== 'ai') return
     try {
-      const [r, c] = getAIMove(board.value, BASE_DIFFICULTY, {
+      const [r, c] = getAIMove(board.value, baseDifficulty.value, {
         size: boardSize.value,
         seed: aiSeed.value,
         moveCount: moveCount.value,
@@ -700,17 +762,17 @@ function runAI() {
       })
       if (r == null || c == null) return
       if (board.value[r][c] !== EMPTY) return
-      const elapsed = Date.now() - thinkStarted
+      const elapsed = Date.now() - thinkStart
       const doPlace = () => placeStone(r, c, AI)
-      if (elapsed >= AI_THINK_MIN_MS) {
+      if (elapsed >= targetMs) {
         doPlace()
       } else {
-        setTimeout(doPlace, AI_THINK_MIN_MS - elapsed)
+        setTimeout(doPlace, targetMs - elapsed)
       }
     } catch (err) {
       console.error('AI 落子异常', err)
     }
-  }, AI_THINK_MIN_MS)
+  }, 700)
 }
 
 //  联机消息 

@@ -300,4 +300,4 @@ function removeMember(ws, immediate = false) {
   broadcast(room, { type: 'member-left', memberId })
 }
 
-export { startServer, stopServer, createRoom, closeRoom }
+export { stopServer, createRoom, closeRoom }

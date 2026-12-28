@@ -276,11 +276,6 @@ body {
     margin: 5vh auto !important;
   }
 
-  /* 抽屉（AI 对话）在手机上给足高度 */
-  .el-drawer.btt {
-    height: 62dvh !important;
-  }
-
   /* 消息提示贴顶显示，避免被底部 TabBar 挡住 */
   .el-message {
     top: calc(var(--safe-top) + 8px) !important;

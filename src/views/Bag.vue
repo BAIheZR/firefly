@@ -129,12 +129,14 @@ const goBack = () => goBackOrHome(router)
 }
 
 /* 子页（shop / warehouse）在背包里不再占满整屏，也不重复 padding */
-.bag-page :deep(.warehouse) {
+.bag-page :deep(.warehouse-page),
+.bag-page :deep(.shop-page) {
   min-height: 0;
   background: transparent;
 }
 
-.bag-page :deep(.warehouse-body) {
+.bag-page :deep(.warehouse-container),
+.bag-page :deep(.shop-container) {
   padding-top: 0;
   max-width: 1400px;
 }
@@ -152,7 +154,8 @@ const goBack = () => goBackOrHome(router)
     padding: 7px 16px;
     font-size: 12.5px;
   }
-  .bag-page :deep(.warehouse-body) {
+  .bag-page :deep(.warehouse-container),
+  .bag-page :deep(.shop-container) {
     padding: 0 12px calc(var(--tabbar-h, 56px) + 12px);
   }
 }
